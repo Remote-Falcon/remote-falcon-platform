@@ -41,8 +41,9 @@ from zoneinfo import ZoneInfo
 
 ET = ZoneInfo("America/New_York")
 DO_API = "https://api.digitalocean.com/v2"
-# remote-falcon-mongo; same UUID as database_id in ops/do-monitoring/alerts.yml.
-DEFAULT_DB_ID = "17b9ed48-501c-491d-94da-0892d942c368"
+# Looked up by name at run time; this repo is public, so no DO IDs here.
+# Same name as database_name in ops/do-monitoring/alerts.yml.
+DEFAULT_DB_NAME = "remote-falcon-mongo"
 # Only mysql is documented. mongodb is tried first in case DO serves it.
 DEFAULT_CPU_ENGINES = ("mongodb", "mysql")
 PROM_NAMESPACE = "monitoring"
@@ -365,6 +366,16 @@ def fetch_do_cpu(
     )
 
 
+def resolve_db_id(name: str, http_get: Callable[[str, str], dict] | None = None) -> str:
+    """DO database cluster name -> UUID, via GET /v2/databases."""
+    get = http_get or _do_get
+    body = get(f"{DO_API}/databases?per_page=200", do_token())
+    ids = [d["id"] for d in body.get("databases") or [] if d.get("name") == name]
+    if len(ids) != 1:
+        raise RuntimeError(f"expected exactly one DO database cluster named {name!r}, found {len(ids)}")
+    return ids[0]
+
+
 def _do_get(url: str, token: str) -> dict:
     req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
     with urllib.request.urlopen(req, timeout=30) as resp:
@@ -480,7 +491,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--gate", required=True, type=int, choices=sorted(GATES))
     ap.add_argument("--from-json", type=Path, help="read saved samples instead of DO + Prometheus")
     ap.add_argument("--save-json", type=Path, help="write the fetched samples here for re-runs")
-    ap.add_argument("--db-id", default=DEFAULT_DB_ID)
+    ap.add_argument("--db-name", default=DEFAULT_DB_NAME, help=f"DO database cluster name (default {DEFAULT_DB_NAME})")
+    ap.add_argument("--db-id", help="DO database cluster UUID; skips the name lookup")
     ap.add_argument("--do-aggregate", default="max", choices=["max", "avg", "min"],
                     help="how DO combines the cluster's nodes (default max: the primary)")
     ap.add_argument("--do-engine", action="append", dest="do_engines",
@@ -505,8 +517,9 @@ def main(argv: list[str] | None = None) -> int:
         else:
             span_start = min(window[0], floor_window[0])
             span_end = max(window[1], floor_window[1])
+            db_id = args.db_id or resolve_db_id(args.db_name)
             cpu, path = fetch_do_cpu(
-                args.db_id, span_start, span_end, args.do_aggregate,
+                db_id, span_start, span_end, args.do_aggregate,
                 tuple(args.do_engines or DEFAULT_CPU_ENGINES),
             )
             notes.append(f"DB CPU from DO {path} (aggregate={args.do_aggregate})")
@@ -520,7 +533,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.save_json:
                 save_samples(args.save_json, cpu, cache, {
                     "date": args.date.isoformat(), "window": args.window,
-                    "floor_window": args.floor_window, "db_id": args.db_id,
+                    "floor_window": args.floor_window, "db_name": args.db_name,
                 })
                 notes.append(f"samples saved to {args.save_json}")
         result = evaluate(args.gate, cpu, window, floor_window, cache, args.evict_threshold)

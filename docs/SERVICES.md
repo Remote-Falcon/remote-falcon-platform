@@ -25,8 +25,8 @@ This is the operator's map of the Remote Falcon stack: every service, what it do
 
 | | |
 |---|---|
-| **Production cluster ID** | `4f1406fe-1179-4a9c-9d2e-835c3da34984` (DigitalOcean) |
-| **Experimental cluster ID** | `9badee22-1583-464e-8117-a7090179f151` (DigitalOcean — viewer-quarkus only) |
+| **Production cluster** | DigitalOcean DOKS cluster named `remote-falcon` (`doctl kubernetes cluster get remote-falcon` for its ID; deliberately not committed) |
+| **Experimental cluster** | a separate DigitalOcean cluster, viewer-quarkus only (`doctl kubernetes cluster list`) |
 | **Namespace** | `remote-falcon` |
 | **Ingress** | nginx (`kubernetes.io/ingress.class: nginx`). Controller is the helm release `ingress-nginx` (namespace `ingress-nginx`, chart 4.15.1), applied by hand from [`ops/k8s/ingress-nginx/`](../ops/k8s/ingress-nginx/): replicas from the active season profile (2 fixed off-season, HPA 2-6 season, HPA 3-6 peak), PDB `minAvailable: 1`, required anti-affinity on hostname. Controller ConfigMap is empty (nginx defaults); per-service timeout/retry overrides are Ingress annotations in each `apps/<svc>/k8s/manifest.yml`. |
 | **Public hosts** | `remotefalcon.com`, `*.remotefalcon.com` (UI subdomain catch-all) |
@@ -221,7 +221,7 @@ Also includes `kind/` (kind-cluster bring-up scripts for Mac/Windows), `k6/` (k6
 Experimental Quarkus rewrite of the viewer API. Has its own `Dockerfile`, `k8s/manifest.yml`, and `Build and Release` workflow — but:
 
 - Workflow is **`workflow_dispatch` only** (no auto-deploy on push).
-- Targets a **different DigitalOcean cluster** (`9badee22-...`), not the production one.
+- Targets a **different DigitalOcean cluster**, not the production one.
 - One auto-generated test file (`ExampleResourceTest.java`); no real coverage.
 - Last commit 2025-02-19; commit messages read as exploratory.
 
@@ -460,17 +460,15 @@ The season starts Fri Oct 30 so the guard covers Halloween weekend (Sat Oct 31 2
 
 ---
 
-## Migrating cluster IDs
+## Migrating clusters
 
-If you spin up a new DO cluster, the cluster ID is hard-coded in **every** repo's `.github/workflows/build-and-release.yml`:
+This repo is public, so it never commits DigitalOcean resource IDs (cluster, node pool, database) or database hostnames. Everything refers to resources **by name** and resolves the ID at run time:
 
-```yaml
-- name: Save DigitalOcean kubeconfig
-  run: doctl kubernetes cluster kubeconfig save --expiry-seconds 600 4f1406fe-1179-4a9c-9d2e-835c3da34984
-```
+- Workflows set `CLUSTER_NAME: remote-falcon` and run `doctl kubernetes cluster kubeconfig save ... ${{ env.CLUSTER_NAME }}` (doctl accepts a name or an ID).
+- `ops/do-monitoring/apply.py` and `ops/season/gate.py` look up the cluster and the `remote-falcon-mongo` database by name through the DO API.
+- Docs use `doctl kubernetes cluster get remote-falcon` / `doctl databases list` instead of literal IDs.
 
-Find/replace across all 8 repos when migrating. (Quick command from `~/rf-build`:
-`grep -rl 4f1406fe-1179-4a9c-9d2e-835c3da34984 */.github/workflows/`)
+A new cluster with the same name needs no repo change. A different name means changing `CLUSTER_NAME` in the workflows (`git grep -n CLUSTER_NAME .github/workflows/`) and `cluster_name` in `ops/do-monitoring/alerts.yml`.
 
 ---
 

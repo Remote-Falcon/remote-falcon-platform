@@ -20,7 +20,7 @@ Triggered automatically by [`.github/workflows/deploy-collector.yml`](../../../.
 Manual deploy (when iterating on config locally):
 ```bash
 # Auth to the cluster first
-doctl kubernetes cluster kubeconfig save 4f1406fe-1179-4a9c-9d2e-835c3da34984
+doctl kubernetes cluster kubeconfig save remote-falcon
 
 # Idempotently create/update the secret
 kubectl create secret generic remote-falcon-otel-collector \

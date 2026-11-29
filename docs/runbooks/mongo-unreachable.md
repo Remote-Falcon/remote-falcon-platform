@@ -9,7 +9,7 @@
 ## What this means
 
 The MongoDB driver can't reach the primary on the DO Managed cluster
-(`remote-falcon-mongo-e3492ace.mongo.ondigitalocean.com`) and is retrying
+(`remote-falcon-mongo`; the host is in the `mongo-uri` secret, never in this repo) and is retrying
 server selection. Every service shares that one cluster, so this is
 platform-wide by definition, not a single-service problem.
 
