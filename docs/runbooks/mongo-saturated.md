@@ -5,13 +5,17 @@
 - PostHog `rf-mongo-unreachable` ([runbook](mongo-unreachable.md)), which also fires when the node is alive but too slow to answer
 - Many `SRHCK01001: Reporting health down` lines with `"<default>":"KO"` in Quarkus logs (readiness flapping)
 
-**Severity:** P1 during show hours (US shows run about 5pm to 2am ET). Every service shares the one DO Managed node (`remote-falcon-mongo`, `db-s-1vcpu-1gb`, 1 node, no standby).
+**Severity:** P1 during show hours (US shows run about 5pm to 2am ET). Every service shares one DO Managed cluster, `remote-falcon-mongo`. Its size changes with the season (Basic `db-s-2vcpu-4gb` off-season; General Purpose `gd-4vcpu-16gb` Dec 1 to Jan 5; optional standbys Dec 14-26). It is a single node with no standby unless those standbys are on, so check before acting:
+
+```sh
+env -u DIGITALOCEAN_ACCESS_TOKEN doctl databases get 17b9ed48-501c-491d-94da-0892d942c368 --format Size,NumNodes,Status
+```
 
 **How this differs from [mongo-unreachable](mongo-unreachable.md):** that runbook covers a lost primary (failover, maintenance), where the answer is usually "wait, the driver reconnects". Saturation is the node answering too slowly. Nothing reconnects it, and the usual reflexes (restart pods, scale up, resize the DB) make it worse. Born from the 2026-10-12 incident.
 
 ## Recognize (first 2 minutes)
 
-1. **CPU or memory?** DO's own alert email says only "Metric 99.5". The `rf-mongo-*` Slack message names the metric. Confirm in the DO console: Databases → `remote-falcon-mongo` → Insights.
+1. **CPU or memory?** DO's own alert email says only "Metric 99.5". The `rf-mongo-*` message in Slack `#rf-alerts` names the metric. Confirm in the DO console: Databases → `remote-falcon-mongo` → Insights.
 2. **What is the cluster doing?**
 
    ```sh
@@ -32,14 +36,14 @@
 
 ## Do
 
-- **Leave pods alone.** They reconnect on their own. A mass `kubectl rollout restart` adds cold-start connection pools on top of a struggling node, and while startup probes still check Mongo, restarted pods fail startup and crash-loop.
-- **Stop the HPA from adding DB clients.** If plugins-api or viewer is scaling up during the stall, every new pod opens more connections and then fails its startup probe. Pin `maxReplicas` at the current count, note the old value, and undo it after recovery:
+- **Leave pods alone.** They reconnect on their own. A mass `kubectl rollout restart` adds cold-start connection pools on top of a struggling node. Probes no longer check Mongo (since #181), so pods won't crash-loop, but every restart still costs a fresh pool and JVM warm-up.
+- **Stop the HPA from adding DB clients.** If plugins-api or viewer is scaling up during the stall, every new pod opens another pool of up to 15 connections to the struggling node. Pin `maxReplicas` at the current count, note the old value, and undo it after recovery:
 
   ```sh
   kubectl -n remote-falcon get hpa
   kubectl -n remote-falcon patch hpa remote-falcon-plugins-api -p '{"spec":{"maxReplicas":<current>}}'
   kubectl -n remote-falcon patch hpa remote-falcon-viewer -p '{"spec":{"maxReplicas":<current>}}'
-  # after recovery: put back the manifest values (plugins-api / viewer maxReplicas)
+  # after recovery: put back the active season profile's MAX (ops/season/profile.conf)
   ```
 
 - **Look for one tenant first.** One document can saturate this node. On 2026-08-22 the whole "platform is slow" report was 6,066 stale PSA votes on a single show, fixed by Reset All Votes. Check the top show documents by array length before assuming organic load.
@@ -47,8 +51,8 @@
 
 ## Don't
 
-- **Never resize, scale, or reconfigure the single-node DO Mongo during show hours.** On one node a resize means a new node, a data copy, and a cutover: about 10 minutes unhealthy with no standby. On 2026-10-12 the resize also did not complete (the cluster stayed `db-s-1vcpu-1gb`). Schedule it for a weekday morning instead.
-- **Don't deploy anything.** `deploy.yml` resets viewer and plugins-api to their minimum replica count on apply, and new pods can't pass startup while the DB is slow. The season [deploy freeze](../SERVICES.md#deploy-freeze) blocks merge-triggered deploys in the riskiest windows, but a manual `workflow_dispatch` is not blocked. Don't use it here.
+- **Never resize, scale, or reconfigure the DO Mongo cluster during show hours.** On one node a resize means a new node, a data copy, and a cutover: about 10 minutes unhealthy with no standby. On 2026-10-12 the resize also did not complete (the cluster stayed on its old 1 vCPU / 1 GB size). Even a planned morning resize costs a short `MONGO_UNAVAILABLE` blip at cutover. Schedule it for a weekday morning instead.
+- **Don't deploy anything.** A rollout replaces pods, and every new pod opens a fresh connection pool and warms up against the slow node. The season [deploy freeze](../SERVICES.md#deploy-freeze) blocks merge-triggered deploys in the riskiest windows, but a manual `workflow_dispatch` is not blocked. Don't use it here.
 - **Don't restart control-panel.** It serves operators and was the first service to recover on 2026-10-12.
 - **Don't treat a quiet log feed as recovery.** Verify that a real viewer page loads, and that plugin calls return 200/204 in the ingress log:
 
@@ -60,7 +64,7 @@
 ## After
 
 1. Undo any HPA pinning.
-2. If the node needs more capacity, schedule the resize for the next weekday daytime (for example Tue 10am ET), announce it, and confirm the DO maintenance window is not in show hours (`doctl databases maintenance-window get 17b9ed48-501c-491d-94da-0892d942c368`).
+2. If the node needs more capacity, schedule the resize for the next weekday daytime (for example Tue 10am ET), announce it, and confirm the DO maintenance window is not in show hours (`doctl databases maintenance-window get 17b9ed48-501c-491d-94da-0892d942c368`). For sizing, run `ops/season/gate.py` on the stalled night (see [`ops/season/README.md`](../../ops/season/README.md)).
 3. Check whether false "FPP Plugin Health" pushes went out. After any plugins-api or DB outage longer than 5 minutes, every opted-in show with a live plugin gets one.
 4. Record the event in the [mongo-unreachable known-events table](mongo-unreachable.md#known-events): date, duration, which metric (CPU or memory), peak value, user impact, and what fixed it.
 
