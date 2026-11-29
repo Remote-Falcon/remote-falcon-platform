@@ -5,10 +5,10 @@
 - PostHog `rf-mongo-unreachable` ([runbook](mongo-unreachable.md)), which also fires when the node is alive but too slow to answer
 - Many `SRHCK01001: Reporting health down` lines with `"<default>":"KO"` in Quarkus logs (readiness flapping)
 
-**Severity:** P1 during show hours (US shows run about 5pm to 2am ET). Every service shares one DO Managed cluster, `remote-falcon-mongo`. Its size changes with the season (Basic `db-s-2vcpu-4gb` off-season; General Purpose `gd-4vcpu-16gb` Dec 1 to Jan 5; optional standbys Dec 14-26). It is a single node with no standby unless those standbys are on, so check before acting:
+**Severity:** P1 during show hours (US shows run about 5pm to 2am ET). Every service shares one DO Managed cluster, `remote-falcon-mongo`. Its size and node count change with the season, and it usually runs as a single node with no standby, so check what is running before acting:
 
 ```sh
-env -u DIGITALOCEAN_ACCESS_TOKEN doctl databases get 17b9ed48-501c-491d-94da-0892d942c368 --format Size,NumNodes,Status
+doctl databases list --format ID,Name,Size,NumNodes,Status | grep remote-falcon-mongo
 ```
 
 **How this differs from [mongo-unreachable](mongo-unreachable.md):** that runbook covers a lost primary (failover, maintenance), where the answer is usually "wait, the driver reconnects". Saturation is the node answering too slowly. Nothing reconnects it, and the usual reflexes (restart pods, scale up, resize the DB) make it worse. Born from the 2026-10-12 incident.
@@ -51,7 +51,7 @@ env -u DIGITALOCEAN_ACCESS_TOKEN doctl databases get 17b9ed48-501c-491d-94da-089
 
 ## Don't
 
-- **Never resize, scale, or reconfigure the DO Mongo cluster during show hours.** On one node a resize means a new node, a data copy, and a cutover: about 10 minutes unhealthy with no standby. On 2026-10-12 the resize also did not complete (the cluster stayed on its old 1 vCPU / 1 GB size). Even a planned morning resize costs a short `MONGO_UNAVAILABLE` blip at cutover. Schedule it for a weekday morning instead.
+- **Never resize, scale, or reconfigure the DO Mongo cluster during show hours.** On one node a resize means a new node, a data copy, and a cutover: about 10 minutes unhealthy with no standby. On 2026-10-12 the resize also did not complete (the cluster stayed on its old size). Even a planned morning resize costs a short `MONGO_UNAVAILABLE` blip at cutover. Schedule it for a weekday morning instead.
 - **Don't deploy anything.** A rollout replaces pods, and every new pod opens a fresh connection pool and warms up against the slow node. The season [deploy freeze](../SERVICES.md#deploy-freeze) blocks merge-triggered deploys in the riskiest windows, but a manual `workflow_dispatch` is not blocked. Don't use it here.
 - **Don't restart control-panel.** It serves operators and was the first service to recover on 2026-10-12.
 - **Don't treat a quiet log feed as recovery.** Verify that a real viewer page loads, and that plugin calls return 200/204 in the ingress log:
@@ -64,7 +64,7 @@ env -u DIGITALOCEAN_ACCESS_TOKEN doctl databases get 17b9ed48-501c-491d-94da-089
 ## After
 
 1. Undo any HPA pinning.
-2. If the node needs more capacity, schedule the resize for the next weekday daytime (for example Tue 10am ET), announce it, and confirm the DO maintenance window is not in show hours (`doctl databases maintenance-window get 17b9ed48-501c-491d-94da-0892d942c368`). For sizing, run `ops/season/gate.py` on the stalled night (see [`ops/season/README.md`](../../ops/season/README.md)).
+2. If the node needs more capacity, schedule the resize for the next weekday daytime (for example Tue 10am ET), announce it, and confirm the DO maintenance window is not in show hours (`doctl databases maintenance-window get <db-id>`, ID from the list command above). For sizing, run `ops/season/gate.py` on the stalled night (see [`ops/season/README.md`](../../ops/season/README.md)).
 3. Check whether false "FPP Plugin Health" pushes went out. After any plugins-api or DB outage longer than 5 minutes, every opted-in show with a live plugin gets one.
 4. Record the event in the [mongo-unreachable known-events table](mongo-unreachable.md#known-events): date, duration, which metric (CPU or memory), peak value, user impact, and what fixed it.
 
