@@ -102,7 +102,7 @@ Common Droplet/DOKS-node types:
 Managed-DB alerts use the `v1/dbaas/alerts/*` family
 (`cpu_alerts`, `memory_utilization_alerts`, `disk_utilization_alerts`)
 with `target: dbaas`. DO attaches those to the cluster UUID through the
-policy's `entities` list (top-level `database_id:` in `alerts.yml`), not
+policy's `entities` list (the cluster named by top-level `database_name:` in `alerts.yml`, resolved to its UUID at apply time), not
 through tags. The `rf-mongo-*` entries are managed here.
 
 Three older dbaas policies predate this file: "CPU is running high",

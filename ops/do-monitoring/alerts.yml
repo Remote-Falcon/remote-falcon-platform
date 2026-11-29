@@ -17,18 +17,20 @@
 # docs.digitalocean.com/products/kubernetes/details/managed/#droplet-tags
 #
 # `target: dbaas` applies a v1/dbaas/alerts/* policy to the managed DB
-# cluster in `database_id` (DO uses `entities`, not tags, for those).
+# cluster named `database_name` (DO uses `entities`, not tags, for those).
+#
+# This repo is public, so no DO resource IDs live here. apply.py looks both
+# names up through the DO API at run time and builds the node tag from the
+# cluster's ID.
 
-cluster_id: 4f1406fe-1179-4a9c-9d2e-835c3da34984
+# DOKS cluster. Its nodes carry the auto-applied tag `k8s:<cluster-id>`;
+# alerts target that tag, so cluster autoscaler events don't leave new
+# nodes unmonitored.
+cluster_name: remote-falcon
 
-# Tag DOKS auto-applies to every node. Apply.sh adds alerts to all
-# Droplets matching this tag, so cluster autoscaler events don't leave
-# new nodes unmonitored.
-doks_node_tag: "k8s:4f1406fe-1179-4a9c-9d2e-835c3da34984"
-
-# DO Managed MongoDB cluster `remote-falcon-mongo` (doctl databases list).
-# `target: dbaas` alerts attach to this UUID via `entities`, not tags.
-database_id: 17b9ed48-501c-491d-94da-0892d942c368
+# DO Managed MongoDB cluster. `target: dbaas` alerts attach to its UUID
+# via `entities`.
+database_name: remote-falcon-mongo
 
 # Env var holding the Slack incoming webhook URL (#rf-alerts).
 webhook_env: SLACK_ALERTS_WEBHOOK

@@ -62,7 +62,7 @@ and projects the full ~9x to Christmas.
 
 Other flags: `--floor-window 13:00-15:00`, `--prom-url http://localhost:9090`
 (port-forward instead of `kubectl exec`), `--no-prometheus` (CPU only),
-`--db-id`, `--do-engine`, `--evict-threshold`. `--help` lists them all.
+`--db-name` (default `remote-falcon-mongo`, looked up by name) or `--db-id` to skip the lookup, `--do-engine`, `--evict-threshold`. `--help` lists them all.
 
 ### Prerequisites
 

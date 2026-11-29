@@ -1,7 +1,7 @@
 # Runbook: doks-node-disk-high (DO Monitoring)
 
 **Alert source:** DO Monitoring `rf-doks-node-disk-high` ([source](../../ops/do-monitoring/alerts.yml))
-**Fires on:** any DOKS worker droplet (tagged `k8s:4f1406fe-1179-4a9c-9d2e-835c3da34984`) disk > 80% for 10min
+**Fires on:** any DOKS worker droplet (tagged `k8s:<cluster-id>`; `doctl kubernetes cluster get remote-falcon` gives the ID) disk > 80% for 10min
 **Severity:** P2 (kubelet starts evicting pods at 85% disk; act before then)
 
 DOKS worker nodes have small local disks (~50GB on s-2vcpu-4gb). Logs,
