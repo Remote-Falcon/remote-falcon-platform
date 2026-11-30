@@ -50,6 +50,13 @@ public class Show extends PanacheMongoEntity {
     private Stat stats;
     private List<Request> requests;
     private List<Vote> votes;
+    // Voter IPs whose vote already won this round. Picking a winner removes its
+    // vote entry (and the IPs on it), so without this those viewers could vote
+    // again before the song changes. plugins-api adds them when it picks the
+    // winner and clears the list at the song change, alongside every entry's
+    // viewersVoted. The viewer's one-vote-per-round check reads both.
+    @Ignore
+    private List<String> pickedVoters;
     private List<ActiveViewer> activeViewers;
     // PRD A1 — viewer session history (see ViewerSession + Show.java).
     private List<ViewerSession> viewerSessions;

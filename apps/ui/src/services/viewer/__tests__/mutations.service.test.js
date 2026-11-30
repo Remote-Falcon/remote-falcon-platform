@@ -113,3 +113,19 @@ describe('voteForSequenceService', () => {
     expect(callback.mock.calls[0][0].error).toBeInstanceOf(Error);
   });
 });
+
+// The viewer page holds its one-request-at-a-time guard until the request
+// settles, so both services must hand back the mutation's promise.
+describe('services return the mutation promise', () => {
+  it('voteForSequenceService returns what the mutation returns', () => {
+    const pending = Promise.resolve({ data: {} });
+    const mutation = vi.fn(() => pending);
+    expect(voteForSequenceService(mutation, 's', 'n', '0', '0', null, vi.fn())).toBe(pending);
+  });
+
+  it('addSequenceToQueueService returns what the mutation returns', () => {
+    const pending = Promise.resolve({ data: {} });
+    const mutation = vi.fn(() => pending);
+    expect(addSequenceToQueueService(mutation, 's', 'n', '0', '0', null, 'granted', vi.fn())).toBe(pending);
+  });
+});

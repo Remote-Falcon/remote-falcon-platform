@@ -180,6 +180,15 @@ public class PluginService {
     private final List<Bson> updates = new ArrayList<>();
     private final List<Bson> arrayFilters = new ArrayList<>();
     private int nextId = 0;
+    // Voting cycle only: every voter IP on the votes as read, before the
+    // winner (or, with resetVotes, everything) is removed.
+    private Set<String> votersBeforeCycle = Set.of();
+
+    static ElementWrites forVotingCycle(List<Vote> votes) {
+      ElementWrites writes = new ElementWrites();
+      writes.votersBeforeCycle = votersOf(votes);
+      return writes;
+    }
 
     void add(Bson update) {
       updates.add(update);
@@ -725,13 +734,16 @@ public class PluginService {
       show.setPlayingNow("");
       show.setPlayingNext("");
       show.setPlayingNextFromSchedule("");
-      // Clear playing fields
+      // Clear playing fields. The show stopped, so the round's pickedVoters
+      // record goes too, or the last winner's voters stay blocked into the
+      // next show.
       Show.mongoCollection().updateOne(
           Filters.eq("showToken", show.getShowToken()),
           Updates.combine(
               Updates.set("playingNow", ""),
               Updates.set("playingNext", ""),
-              Updates.set("playingNextFromSchedule", "")
+              Updates.set("playingNextFromSchedule", ""),
+              Updates.unset("pickedVoters")
           )
       );
       return PluginResponse.builder().currentPlaylist(request.getPlaylist()).build();
@@ -950,6 +962,10 @@ public class PluginService {
     updates.add(Updates.set("preferences.lastPlayCountedAt", show.getPreferences().getLastPlayCountedAt()));
     updates.add(Updates.set("psaSequences", show.getPsaSequences() != null ? show.getPsaSequences() : new ArrayList<>()));
     updates.add(Updates.set("nextPsaOverride", show.getNextPsaOverride()));
+    // A new round: forget whose vote won the last one (see Show.pickedVoters),
+    // as the viewersVoted clears below do for every entry. $unset of an absent
+    // field is a no-op.
+    updates.add(Updates.unset("pickedVoters"));
 
     if (!guarded) {
       // Unguarded fallback: the counters as arrayFilters evaluated at write
@@ -1512,11 +1528,12 @@ public class PluginService {
     if (CollectionUtils.isNotEmpty(show.getVotes())) {
       Optional<Vote> winningVote = this.selectWinningVote(show);
       if (winningVote.isPresent()) {
+        ElementWrites cycle = ElementWrites.forVotingCycle(show.getVotes());
         SequenceGroup winningSequenceGroup = winningVote.get().getSequenceGroup();
         if (winningSequenceGroup != null) {
-          return this.processWinningGroup(winningVote.get(), show);
+          return this.processWinningGroup(winningVote.get(), show, cycle);
         } else {
-          return this.processWinningVote(winningVote.get(), show, new ArrayList<>(), new ElementWrites());
+          return this.processWinningVote(winningVote.get(), show, new ArrayList<>(), cycle);
         }
       }
     }
@@ -1524,11 +1541,10 @@ public class PluginService {
     return response;
   }
 
-  private HighestVotedPlaylistResponse processWinningGroup(Vote winningVote, Show show) {
+  private HighestVotedPlaylistResponse processWinningGroup(Vote winningVote, Show show, ElementWrites sequenceWrites) {
     SequenceGroup winningSequenceGroup = winningVote.getSequenceGroup();
     show.getVotes().remove(winningVote);
     List<Stat.VotingWin> newWins = new ArrayList<>();
-    ElementWrites sequenceWrites = new ElementWrites();
 
     if (winningSequenceGroup != null) {
       Optional<SequenceGroup> actualSequenceGroup = show.getSequenceGroups().stream()
@@ -1755,6 +1771,15 @@ public class PluginService {
    */
   private void writeVotingResult(Show show, List<Stat.VotingWin> newWins, ElementWrites sequenceWrites) {
     sequenceWrites.add(Updates.set("votes", show.getVotes()));
+    // Voters whose entry this cycle removed (the winner's, or all of them with
+    // resetVotes) no longer appear on any vote, so the viewer's
+    // one-vote-per-round check would let them vote again before the song
+    // changes. Record them until then (see Show.pickedVoters).
+    Set<String> removedVoters = new LinkedHashSet<>(sequenceWrites.votersBeforeCycle);
+    removedVoters.removeAll(votersOf(show.getVotes()));
+    if (!removedVoters.isEmpty()) {
+      sequenceWrites.add(Updates.addEachToSet("pickedVoters", new ArrayList<>(removedVoters)));
+    }
     // $push only this cycle's new wins. The old whole-array $set raced the
     // nightly retention sweep (#154): a sweep landing between this method's read
     // and write got its prune undone by the stale in-memory copy. Wins are
@@ -1763,6 +1788,18 @@ public class PluginService {
     sequenceWrites.add(Updates.pushEach("stats.votingWin", newWins));
     sequenceWrites.add(Updates.set("psaSequences", show.getPsaSequences()));
     sequenceWrites.apply(show.getShowToken());
+  }
+
+  private static Set<String> votersOf(List<Vote> votes) {
+    Set<String> voters = new LinkedHashSet<>();
+    if (votes != null) {
+      for (Vote vote : votes) {
+        if (vote != null && vote.getViewersVoted() != null) {
+          voters.addAll(vote.getViewersVoted());
+        }
+      }
+    }
+    return voters;
   }
 
   /**
@@ -1841,6 +1878,7 @@ public class PluginService {
         Updates.combine(
             Updates.set("requests", new ArrayList<>()),
             Updates.set("votes", new ArrayList<>()),
+            Updates.unset("pickedVoters"),
             // Clear the persisted playingNext with the queue, or the viewer's
             // addSequenceToQueue keeps rejecting it as already requested.
             Updates.set("playingNext", "")
@@ -1853,7 +1891,7 @@ public class PluginService {
     Show show = showContext.getShow();
     Show.mongoCollection().updateOne(
         Filters.eq("showToken", show.getShowToken()),
-        Updates.set("votes", new ArrayList<>())
+        Updates.combine(Updates.set("votes", new ArrayList<>()), Updates.unset("pickedVoters"))
     );
     return PluginResponse.builder().message("Success").build();
   }

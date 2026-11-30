@@ -1001,6 +1001,7 @@ class GraphQLMutationServiceTest {
       show.getSequences().add(seq);
 
       when(showRepository.findByShowSubdomainForMutations("sub")).thenReturn(Optional.of(show));
+      when(showRepository.addNewVoteAndStat(any(), any(), any(), any())).thenReturn(true);
 
       Boolean result = service.voteForSequence("sub", "song-a", 0f, 0f, "");
       assertTrue(result);
@@ -1010,7 +1011,7 @@ class GraphQLMutationServiceTest {
           vote.getSequence() == seq && vote.getVotes() == 1 && vote.getViewersVoted().contains("1.2.3.4")
       ), argThat(stat ->
           "song-a".equals(stat.getName())
-      ));
+      ), isNull());
     }
 
     @Test
@@ -1023,6 +1024,7 @@ class GraphQLMutationServiceTest {
       show.getSequenceGroups().add(group);
 
       when(showRepository.findByShowSubdomainForMutations("sub")).thenReturn(Optional.of(show));
+      when(showRepository.addNewVoteAndStat(any(), any(), any(), any())).thenReturn(true);
 
       Boolean result = service.voteForSequence("sub", "GroupX", 0f, 0f, "");
       assertTrue(result);
@@ -1032,7 +1034,59 @@ class GraphQLMutationServiceTest {
           vote.getSequenceGroup() == group && vote.getVotes() == 1 && vote.getViewersVoted().contains("1.2.3.4")
       ), argThat(stat ->
           "GroupX".equals(stat.getName())
-      ));
+      ), isNull());
+    }
+  }
+
+  @Nested
+  @DisplayName("atomic duplicate-vote guard on the write")
+  class VoteWriteGuardTests {
+    private Show guardedShow() {
+      Show show = mockShowWithPrefsAndCollections();
+      when(show.getPreferences().getCheckIfVoted()).thenReturn(true);
+      Sequence seq = mock(Sequence.class);
+      when(seq.getName()).thenReturn("song-a");
+      when(seq.getVisibilityCount()).thenReturn(0);
+      show.getSequences().add(seq);
+      when(showRepository.findByShowSubdomainForMutations("sub")).thenReturn(Optional.of(show));
+      return show;
+    }
+
+    @Test
+    @DisplayName("passes the voter IP as the guard when check-if-voted is on")
+    void guardIpPassedWhenCheckOn() {
+      guardedShow();
+      when(showRepository.addNewVoteAndStat(any(), any(), any(), eq("1.2.3.4"))).thenReturn(true);
+
+      assertTrue(service.voteForSequence("sub", "song-a", 0f, 0f, ""));
+      verify(showRepository).addNewVoteAndStat(eq("sub"), any(), any(), eq("1.2.3.4"));
+    }
+
+    @Test
+    @DisplayName("the stored show already lists this IP: ALREADY_VOTED, and no session is touched")
+    void guardRejectionIsAlreadyVoted() {
+      guardedShow();
+      // Neither write shape matches, and the stored show has this voter.
+      when(showRepository.hasVotedThisRound("sub", "1.2.3.4")).thenReturn(true);
+
+      CustomGraphQLExceptionResolver ex = assertThrows(CustomGraphQLExceptionResolver.class,
+          () -> service.voteForSequence("sub", "song-a", 0f, 0f, ""));
+      assertEquals("ALREADY_VOTED", ex.getMessage());
+      verify(showRepository, never()).upsertViewerSession(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("a write that never settles stops after a bounded number of attempts")
+    void unsettledWriteIsBounded() {
+      guardedShow();
+      // Neither shape matches and the voter isn't stored: the entry keeps flipping.
+      when(showRepository.hasVotedThisRound("sub", "1.2.3.4")).thenReturn(false);
+
+      CustomGraphQLExceptionResolver ex = assertThrows(CustomGraphQLExceptionResolver.class,
+          () -> service.voteForSequence("sub", "song-a", 0f, 0f, ""));
+      assertEquals("UNEXPECTED_ERROR", ex.getMessage());
+      verify(showRepository, times(4)).addNewVoteAndStat(any(), any(), any(), any());
+      verify(showRepository, times(4)).incrementVoteAndAppendVoter(any(), any(), any(), any(), any(), any());
     }
   }
 
@@ -1063,14 +1117,15 @@ class GraphQLMutationServiceTest {
       repoField.set(rawService, showRepository);
 
       var m = GraphQLMutationService.class.getDeclaredMethod(
-          "saveSequenceVote", Show.class, Sequence.class, String.class, String.class, Boolean.class);
+          "saveSequenceVote", Show.class, Sequence.class, String.class, String.class, Boolean.class, String.class);
       m.setAccessible(true);
-      m.invoke(rawService, show, seq, "1.2.3.4", null, Boolean.FALSE);
+      when(showRepository.incrementVoteAndAppendVoter(any(), any(), any(), any(), any(), any())).thenReturn(true);
+      m.invoke(rawService, show, seq, "1.2.3.4", null, Boolean.FALSE, null);
 
       // Verify repository method was called to increment existing vote
       verify(showRepository).incrementVoteAndAppendVoter(eq("sub"), eq("song-a"), eq("1.2.3.4"), any(LocalDateTime.class), argThat(stat ->
           stat != null && "song-a".equals(stat.getName())
-      ));
+      ), isNull());
     }
 
     @Test
@@ -1088,14 +1143,15 @@ class GraphQLMutationServiceTest {
       repoField.set(rawService, showRepository);
 
       var m = GraphQLMutationService.class.getDeclaredMethod(
-          "saveSequenceVote", Show.class, Sequence.class, String.class, String.class, Boolean.class);
+          "saveSequenceVote", Show.class, Sequence.class, String.class, String.class, Boolean.class, String.class);
       m.setAccessible(true);
-      m.invoke(rawService, show, seq, "", null, Boolean.TRUE);
+      when(showRepository.addNewVoteAndStat(any(), any(), any(), any())).thenReturn(true);
+      m.invoke(rawService, show, seq, "", null, Boolean.TRUE, null);
 
       // Verify repository method was called to add new grouped vote (no stat for grouped)
       verify(showRepository).addNewVoteAndStat(eq("sub"), argThat(vote ->
           vote.getSequence() == seq && vote.getVotes() == 1001 && vote.getViewersVoted().contains("")
-      ), eq(null));
+      ), eq(null), isNull());
     }
   }
 
@@ -1126,14 +1182,15 @@ class GraphQLMutationServiceTest {
       repoField.set(rawService, showRepository);
 
       var m = GraphQLMutationService.class.getDeclaredMethod(
-          "saveSequenceGroupVote", Show.class, SequenceGroup.class, String.class, String.class);
+          "saveSequenceGroupVote", Show.class, SequenceGroup.class, String.class, String.class, String.class);
       m.setAccessible(true);
-      m.invoke(rawService, show, group, "1.2.3.4", null);
+      when(showRepository.incrementSequenceGroupVoteAndAppendVoter(any(), any(), any(), any(), any(), any())).thenReturn(true);
+      m.invoke(rawService, show, group, "1.2.3.4", null, null);
 
       // Verify repository method was called to increment existing group vote
       verify(showRepository).incrementSequenceGroupVoteAndAppendVoter(eq("sub"), eq("GroupG"), eq("1.2.3.4"), any(LocalDateTime.class), argThat(stat ->
           stat != null && "GroupG".equals(stat.getName())
-      ));
+      ), isNull());
     }
   }
 
