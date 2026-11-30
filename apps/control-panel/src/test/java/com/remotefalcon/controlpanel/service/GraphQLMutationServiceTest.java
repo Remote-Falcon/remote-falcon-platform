@@ -1436,6 +1436,7 @@ class GraphQLMutationServiceTest {
         SequenceGroup g = SequenceGroup.builder().name("g").visibilityCount(2).build();
         Show show = Show.builder().showToken(SHOW_TOKEN)
                 .votes(new ArrayList<>(List.of(Vote.builder().votes(3).build())))
+                .pickedVoters(new ArrayList<>(List.of("1.2.3.4")))
                 .sequences(new ArrayList<>(List.of(s)))
                 .sequenceGroups(new ArrayList<>(List.of(g)))
                 .build();
@@ -1444,6 +1445,7 @@ class GraphQLMutationServiceTest {
         service.resetAllVotes();
 
         assertThat(show.getVotes()).isEmpty();
+        assertThat(show.getPickedVoters()).isNull();
         assertThat(show.getSequences().get(0).getVisibilityCount()).isZero();
         assertThat(show.getSequenceGroups().get(0).getVisibilityCount()).isZero();
     }

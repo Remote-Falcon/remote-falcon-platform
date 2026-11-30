@@ -1143,6 +1143,8 @@ public class GraphQLMutationService {
         Optional<Show> show = this.showRepository.findByShowToken(authUtil.getTokenDTO().getShowToken());
         if(show.isPresent()) {
             show.get().setVotes(new ArrayList<>());
+            // With the votes gone, so is this round's record of whose vote won.
+            show.get().setPickedVoters(null);
             Set<Sequence> sequenceSet = show.get().getSequences().stream()
                     .peek(sequence -> sequence.setVisibilityCount(0)).collect(Collectors.toSet());
             show.get().setSequences(sequenceSet.stream().toList());

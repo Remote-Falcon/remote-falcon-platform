@@ -16,7 +16,9 @@ import org.bson.conversions.Bson;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -128,6 +130,7 @@ public class ShowRepository implements PanacheMongoRepository<Show> {
                 "email",                   // Sensitive PII
                 "password",                // Sensitive
                 "lastLoginIp",             // Sensitive field
+                "pickedVoters",            // Viewer IPs (one-vote-per-round record)
                 "lastLoginDate",           // Not needed
                 "passwordResetLink",       // Sensitive
                 "passwordResetExpiry",     // Not needed
@@ -243,78 +246,91 @@ public class ShowRepository implements PanacheMongoRepository<Show> {
     mongoCollection().updateOne(Filters.eq("showSubdomain", showSubdomain), pushStatCapped("stats.page", stat));
   }
 
-  public void incrementVoteAndAppendVoter(String showSubdomain, String sequenceName, String voterIp, java.time.LocalDateTime voteTime, Stat.Voting votingStat) {
-    if (votingStat != null) {
-      mongoCollection().updateOne(
-          Filters.and(
-              Filters.eq("showSubdomain", showSubdomain),
-              Filters.eq("votes.sequence.name", sequenceName)
-          ),
-          Updates.combine(
-              Updates.inc("votes.$.votes", 1),
-              Updates.push("votes.$.viewersVoted", voterIp),
-              Updates.set("votes.$.lastVoteTime", voteTime),
-              pushStatCapped("stats.voting", votingStat)
-          )
-      );
-    } else {
-      mongoCollection().updateOne(
-          Filters.and(
-              Filters.eq("showSubdomain", showSubdomain),
-              Filters.eq("votes.sequence.name", sequenceName)
-          ),
-          Updates.combine(
-              Updates.inc("votes.$.votes", 1),
-              Updates.push("votes.$.viewersVoted", voterIp),
-              Updates.set("votes.$.lastVoteTime", voteTime)
-          )
-      );
-    }
+  // ---- Vote writes ---------------------------------------------------------
+  //
+  // Each write carries its own precondition, so the duplicate-vote decision and
+  // the write are one atomic step. The service used to read the show, check
+  // "has this IP voted?", then write; overlapping votes from one viewer all read
+  // "no" and all counted, and overlapping first votes for one song each pushed
+  // their own entry.
+  //
+  //  - appendVoter only matches when an entry for the target already exists;
+  //    addNewVote only matches when none does. A write that matches nothing
+  //    returns false and the caller retries with the other shape.
+  //  - guardIp, when non-null, also requires that no vote entry already lists
+  //    that IP and that it isn't in pickedVoters ("check if voted"). Null
+  //    skips the guard (check off, or the IP is voting-exempt).
+
+  /** Adds a vote to the existing entry for {@code sequenceName}. False when nothing matched. */
+  public boolean incrementVoteAndAppendVoter(String showSubdomain, String sequenceName, String voterIp,
+                                             LocalDateTime voteTime, Stat.Voting votingStat, String guardIp) {
+    return appendVoter(showSubdomain, "sequence.name", sequenceName, voterIp, voteTime, votingStat, guardIp);
   }
 
-  public void addNewVoteAndStat(String showSubdomain, com.remotefalcon.library.models.Vote vote, Stat.Voting votingStat) {
-    if (votingStat != null) {
-      mongoCollection().updateOne(
-          Filters.eq("showSubdomain", showSubdomain),
-          Updates.combine(
-              Updates.push("votes", vote),
-              pushStatCapped("stats.voting", votingStat)
-          )
-      );
-    } else {
-      mongoCollection().updateOne(
-          Filters.eq("showSubdomain", showSubdomain),
-          Updates.push("votes", vote)
-      );
-    }
+  /** Adds a vote to the existing entry for group {@code groupName}. False when nothing matched. */
+  public boolean incrementSequenceGroupVoteAndAppendVoter(String showSubdomain, String groupName, String voterIp,
+                                                          LocalDateTime voteTime, Stat.Voting votingStat, String guardIp) {
+    return appendVoter(showSubdomain, "sequenceGroup.name", groupName, voterIp, voteTime, votingStat, guardIp);
   }
 
-  public void incrementSequenceGroupVoteAndAppendVoter(String showSubdomain, String groupName, String voterIp, java.time.LocalDateTime voteTime, Stat.Voting votingStat) {
-    if (votingStat != null) {
-      mongoCollection().updateOne(
-          Filters.and(
-              Filters.eq("showSubdomain", showSubdomain),
-              Filters.eq("votes.sequenceGroup.name", groupName)
-          ),
-          Updates.combine(
-              Updates.inc("votes.$.votes", 1),
-              Updates.push("votes.$.viewersVoted", voterIp),
-              Updates.set("votes.$.lastVoteTime", voteTime),
-              pushStatCapped("stats.voting", votingStat)
-          )
-      );
+  /**
+   * Pushes {@code vote} as a new entry, only while no entry for the same
+   * sequence (or group) exists. False when nothing matched.
+   */
+  public boolean addNewVoteAndStat(String showSubdomain, com.remotefalcon.library.models.Vote vote,
+                                   Stat.Voting votingStat, String guardIp) {
+    String nameField;
+    String name;
+    if (vote.getSequenceGroup() != null) {
+      nameField = "sequenceGroup.name";
+      name = vote.getSequenceGroup().getName();
     } else {
-      mongoCollection().updateOne(
-          Filters.and(
-              Filters.eq("showSubdomain", showSubdomain),
-              Filters.eq("votes.sequenceGroup.name", groupName)
-          ),
-          Updates.combine(
-              Updates.inc("votes.$.votes", 1),
-              Updates.push("votes.$.viewersVoted", voterIp),
-              Updates.set("votes.$.lastVoteTime", voteTime)
-          )
-      );
+      nameField = "sequence.name";
+      name = vote.getSequence() == null ? null : vote.getSequence().getName();
+    }
+    List<Bson> filters = new ArrayList<>();
+    filters.add(Filters.eq("showSubdomain", showSubdomain));
+    filters.add(Filters.ne("votes." + nameField, name));
+    addVoterGuard(filters, guardIp);
+    List<Bson> updates = new ArrayList<>();
+    updates.add(Updates.push("votes", vote));
+    if (votingStat != null) {
+      updates.add(pushStatCapped("stats.voting", votingStat));
+    }
+    return mongoCollection().updateOne(Filters.and(filters), Updates.combine(updates)).getMatchedCount() > 0;
+  }
+
+  /** True when this round already counts a vote from {@code voterIp}: on an entry, or on a picked winner. */
+  public boolean hasVotedThisRound(String showSubdomain, String voterIp) {
+    return mongoCollection().countDocuments(Filters.and(
+        Filters.eq("showSubdomain", showSubdomain),
+        Filters.or(Filters.eq("votes.viewersVoted", voterIp), Filters.eq("pickedVoters", voterIp)))) > 0;
+  }
+
+  private boolean appendVoter(String showSubdomain, String nameField, String name, String voterIp,
+                              LocalDateTime voteTime, Stat.Voting votingStat, String guardIp) {
+    List<Bson> filters = new ArrayList<>();
+    filters.add(Filters.eq("showSubdomain", showSubdomain));
+    // $elemMatch pins the positional $ to the target entry. The guard is a
+    // negation, which never sets the matched position.
+    filters.add(Filters.elemMatch("votes", Filters.eq(nameField, name)));
+    addVoterGuard(filters, guardIp);
+    List<Bson> updates = new ArrayList<>();
+    updates.add(Updates.inc("votes.$.votes", 1));
+    updates.add(Updates.push("votes.$.viewersVoted", voterIp));
+    updates.add(Updates.set("votes.$.lastVoteTime", voteTime));
+    if (votingStat != null) {
+      updates.add(pushStatCapped("stats.voting", votingStat));
+    }
+    return mongoCollection().updateOne(Filters.and(filters), Updates.combine(updates)).getMatchedCount() > 0;
+  }
+
+  private static void addVoterGuard(List<Bson> filters, String guardIp) {
+    if (guardIp != null) {
+      // Matches only when no votes[].viewersVoted, and no voter of a winner
+      // already picked this round (pickedVoters), equals guardIp.
+      filters.add(Filters.ne("votes.viewersVoted", guardIp));
+      filters.add(Filters.ne("pickedVoters", guardIp));
     }
   }
 

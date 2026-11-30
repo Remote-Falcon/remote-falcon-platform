@@ -154,6 +154,18 @@ class RulesTest {
   }
 
   @Test
+  void alreadyVoted_deniesWhenIpsVoteAlreadyWonThisRound() {
+    Preference p = new Preference();
+    p.setCheckIfVoted(true);
+    Show show = showWith(p);
+    // The winning entry (and its IPs) is gone; pickedVoters still lists them.
+    show.setPickedVoters(new ArrayList<>(List.of("1.2.3.4")));
+    Decision d = new AlreadyVotedRule().evaluate(ctx(show, "1.2.3.4"));
+    assertTrue(d.denied());
+    assertEquals(StatusResponse.ALREADY_VOTED.name(), d.reason());
+  }
+
+  @Test
   void alreadyVoted_allowsWhenIpHasNotVoted() {
     Preference p = new Preference();
     p.setCheckIfVoted(true);

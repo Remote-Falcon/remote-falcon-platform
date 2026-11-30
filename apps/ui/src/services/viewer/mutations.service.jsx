@@ -12,7 +12,7 @@ export const addSequenceToQueueService = (
   locationPermission,
   callback
 ) => {
-  addSequenceToQueueMutation({
+  return addSequenceToQueueMutation({
     context: {
       headers: {
         Route: 'Viewer'
@@ -53,7 +53,7 @@ export const voteForSequenceService = (
   viewerId,
   callback
 ) => {
-  voteForSequenceMutation({
+  return voteForSequenceMutation({
     context: {
       headers: {
         Route: 'Viewer'
