@@ -10,6 +10,12 @@
 # Why not a PostHog Subscription (the obvious alternative): subscriptions
 # require a paid PostHog plan (402 Payment Required on free tier).
 #
+# The Database section (show-night DB CPU, WiredTiger, connections, Mongo
+# restarts) comes from ops/season/digest_db.py + gate.py, mounted from the
+# season-gate ConfigMap. DB CPU needs the optional do-monitoring-token Secret
+# (DO token with monitoring:read + database:read); without it the section
+# still posts, with a note.
+#
 # Runbook: docs/runbooks/daily-digest.md
 # Deploy:  .github/workflows/deploy-daily-digest.yml
 
@@ -36,6 +42,11 @@ spec:
             app: posthog-daily-digest
         spec:
           restartPolicy: Never
+          volumes:
+            - name: season-gate
+              configMap:
+                name: season-gate
+                optional: true
           containers:
             - name: digest
               image: python:3.12-alpine
@@ -62,6 +73,18 @@ spec:
                     secretKeyRef:
                       name: alerts-webhook
                       key: WEBHOOK
+                - name: PROM_URL
+                  value: http://prometheus-kube-prometheus-prometheus.monitoring.svc:9090
+                - name: RF_GATE_DO_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: do-monitoring-token
+                      key: TOKEN
+                      optional: true
+              volumeMounts:
+                - name: season-gate
+                  mountPath: /opt/season
+                  readOnly: true
               command: ["/bin/sh", "-uec"]
               args:
                 - |
@@ -229,14 +252,36 @@ spec:
                   y_ex = fe_y.get("$exception", 0)
                   lw_ex = fe_lw.get("$exception", 0)
 
+                  # 5. Database: last night's show window (ops/season/digest_db.py).
+                  # Never fails the digest: any problem becomes a note in the field.
+                  db_sev = "amber"
+                  try:
+                      sys.path.insert(0, "/opt/season")
+                      import digest_db
+                      mongo_unavailable = None
+                      try:
+                          mongo_unavailable = logs_count(
+                              (now - timedelta(hours=24)).isoformat(), now.isoformat(),
+                              search="MONGO_UNAVAILABLE",
+                          )
+                      except Exception as e:
+                          print(f"WARN: MONGO_UNAVAILABLE count failed: {e}", file=sys.stderr)
+                      db = digest_db.collect(now, os.environ["PROM_URL"])
+                      db_sev = digest_db.severity(db, mongo_unavailable)
+                      db_text = digest_db.format_field(db, mongo_unavailable)
+                  except Exception as e:
+                      print(f"WARN: DB section failed: {e!r}", file=sys.stderr)
+                      db_text = f"_DB section unavailable: {e}_"
+                  print(f"db severity={db_sev}")
+
                   # Color the embed based on whether anything looks bad.
                   backup_ok = y_backup >= 1
                   errors_up = lw_err > 0 and (y_err - lw_err) / lw_err > 0.5
                   exceptions_up = lw_ex > 0 and (y_ex - lw_ex) / lw_ex > 0.5
 
-                  if not backup_ok:
+                  if not backup_ok or db_sev == "red":
                       color = 15158332  # red
-                  elif errors_up or exceptions_up:
+                  elif errors_up or exceptions_up or db_sev == "amber":
                       color = 16753920  # amber
                   else:
                       color = 5763719  # green
@@ -262,6 +307,7 @@ spec:
                           ),
                           "inline": False,
                       },
+                      {"name": "Database", "value": db_text, "inline": False},
                   ]
 
                   post_slack(

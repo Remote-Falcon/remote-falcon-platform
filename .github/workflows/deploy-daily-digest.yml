@@ -11,11 +11,17 @@ on:
     branches: [main]
     paths:
       - 'ops/k8s/posthog-daily-digest/**'
+      - 'ops/season/gate.py'
+      - 'ops/season/digest_db.py'
+      - 'ops/season/test_*.py'
       - '.github/workflows/deploy-daily-digest.yml'
   pull_request:
     branches: [main]
     paths:
       - 'ops/k8s/posthog-daily-digest/**'
+      - 'ops/season/gate.py'
+      - 'ops/season/digest_db.py'
+      - 'ops/season/test_*.py'
       - '.github/workflows/deploy-daily-digest.yml'
   workflow_dispatch:
     inputs:
@@ -38,6 +44,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+
+      - name: Test DB section (gate.py + digest_db.py)
+        run: python3 -m unittest ops/season/test_gate.py ops/season/test_digest_db.py
 
       - name: Install doctl
         uses: digitalocean/action-doctl@v2
@@ -79,6 +88,32 @@ jobs:
           kubectl create secret generic alerts-webhook \
             --namespace="${{ env.NAMESPACE }}" \
             --from-literal=WEBHOOK="$WEBHOOK" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Create/update do-monitoring-token Secret
+        # Optional: DO token scoped to monitoring:read + database:read, for the
+        # digest's Database section (DB CPU). Without it the CPU line is n/a
+        # with a note; a missing token alone does not turn the digest amber.
+        if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.dry_run != true) }}
+        env:
+          DO_MON_TOKEN: ${{ secrets.DO_MONITORING_READ_TOKEN }}
+        run: |
+          if [ -z "$DO_MON_TOKEN" ]; then
+            echo "::warning::DO_MONITORING_READ_TOKEN repo secret is not set; the digest's DB CPU line will be skipped."
+            exit 0
+          fi
+          kubectl create secret generic do-monitoring-token \
+            --namespace="${{ env.NAMESPACE }}" \
+            --from-literal=TOKEN="$DO_MON_TOKEN" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Create/update season-gate ConfigMap
+        if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.dry_run != true) }}
+        run: |
+          kubectl create configmap season-gate \
+            --namespace="${{ env.NAMESPACE }}" \
+            --from-file=ops/season/gate.py \
+            --from-file=ops/season/digest_db.py \
             --dry-run=client -o yaml | kubectl apply -f -
 
       - name: Apply CronJob
