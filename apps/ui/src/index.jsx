@@ -14,6 +14,7 @@ import App from './App';
 import { ConfigProvider } from './contexts/ConfigContext';
 import { buildPosthogOptions } from './utils/analytics/posthogOptions';
 import { getRouterBasename, isExternalViewer } from './utils/route-guard/helpers/helpers';
+import { installDomMutationGuard } from './utils/viewerTranslateGuard';
 import reportWebVitals from './reportWebVitals';
 import * as serviceWorker from './serviceWorker';
 import { store } from './store';
@@ -72,6 +73,23 @@ if (import.meta.env.VITE_PUBLIC_POSTHOG_KEY) {
   }
 } else {
   posthog.opt_out_capturing?.();
+}
+
+// Browser translation used to crash the viewer page to the root boundary's
+// "Something went wrong." screen. See viewerTranslateGuard.js. Installed
+// before the first render so React's first commit already goes through it.
+// The once-per-load event is how we can tell translation is still happening
+// now that it no longer shows up as an exception.
+if (isExternalViewer()) {
+  // index.html declares lang="en" for the control panel. Viewer pages carry
+  // the owner's content in whatever language they wrote it, and the declared
+  // "en" made Chrome offer English-to-German translation on German shows (the
+  // largest group hitting the crash). Without it the browser detects the
+  // language from the page text.
+  document.documentElement.removeAttribute('lang');
+  installDomMutationGuard({
+    onSkip: (operation) => posthog.capture?.('viewer_dom_guard_skipped', { operation })
+  });
 }
 
 // Vite fires `vite:preloadError` when a lazily-imported route chunk fails to
