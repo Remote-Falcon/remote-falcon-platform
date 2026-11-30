@@ -43,7 +43,15 @@ PY
 )
 
 echo "-> Running daily digest locally against prod data..."
+# Database section: mounts ops/season like the ConfigMap does. For real
+# numbers, port-forward Prometheus and export a DO token first:
+#   kubectl -n monitoring port-forward svc/prometheus-kube-prometheus-prometheus 19090:9090 &
+#   export RF_GATE_DO_TOKEN=$(env -u DIGITALOCEAN_ACCESS_TOKEN doctl auth token)
+# Without them the section posts with "n/a" and a note.
 docker run --rm \
+  -v "$PWD/ops/season:/opt/season:ro" \
+  -e PROM_URL="${PROM_URL:-http://host.docker.internal:19090}" \
+  -e RF_GATE_DO_TOKEN="${RF_GATE_DO_TOKEN:-}" \
   -e POSTHOG_HOST="${POSTHOG_HOST:-https://us.posthog.com}" \
   -e POSTHOG_PROJECT_ID="${POSTHOG_PROJECT_ID:-425428}" \
   -e POSTHOG_API_KEY="$POSTHOG_API_KEY" \

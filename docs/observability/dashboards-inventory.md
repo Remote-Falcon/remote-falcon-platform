@@ -129,7 +129,8 @@ read-only and run on-demand).
 Backend health visibility is delivered instead by:
 
 1. **The daily digest** — summarizes yesterday vs last week (errors,
-   log volume, mongo-backup status) so you see the trend in `#alerts`
+   log volume, mongo-backup status), plus last night's DB show window
+   (CPU peak, WiredTiger, connections, Mongo restarts), in `#rf-alerts`
    every morning.
 2. **Ad-hoc Logs explorer** — for deep dives, open
    [PostHog → Logs](https://us.posthog.com/logs) with filters.

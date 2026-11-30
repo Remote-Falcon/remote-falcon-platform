@@ -4,9 +4,10 @@
 **Schedule:** daily at 14:00 UTC (~09:00 America/Chicago)
 **Posts to:** Slack `#rf-alerts`
 
-This runbook covers two flavors of issue:
+This runbook covers three flavors of issue:
 1. The digest **didn't post** at all.
 2. The digest **posted but with red color** (mongo-backup missing).
+3. The **Database** section is amber/red or shows `n/a` (see section D).
 
 ## A. Digest didn't post
 
@@ -87,3 +88,30 @@ kubectl patch cronjob posthog-daily-digest -n remote-falcon \
 kubectl patch cronjob posthog-daily-digest -n remote-falcon \
   -p '{"spec":{"suspend": false}}'
 ```
+
+## D. Database section
+
+Last night's show window (20:00-22:00 ET) from
+[`ops/season/digest_db.py`](../../ops/season/digest_db.py), which reuses
+[`gate.py`](../../ops/season/gate.py). Sources: DO Monitoring (DB CPU, floor
+14:00-16:00 ET), in-cluster Prometheus (WiredTiger cache/dirty/evictions,
+connections, Mongo restarts), PostHog Logs (`MONGO_UNAVAILABLE`, last 24h).
+
+| Color | Means | Do |
+|---|---|---|
+| Red | A `gate.py` upsize-regardless trigger fired (5-min CPU > 70%, cache > 80% while app threads evict, dirty > 15%) | Follow `docs/runbooks/mongo-saturated.md`. Never resize during show hours |
+| Amber | Peak CPU > 50%, a Mongo restart, any `MONGO_UNAVAILABLE`, a source that failed to load, or a WiredTiger trigger that went unchecked | Restarts/outage logs: check for a DO maintenance or resize first. Peak > 50% on several nights: plan a daytime resize |
+
+A missing DO token alone does not color the digest (CPU shows `n/a` with a note). A missing `season-gate` ConfigMap does (amber), since the deploy always creates it.
+
+`n/a` values and `note:` lines mean a source failed or was skipped:
+
+| Note | Fix |
+|---|---|
+| `DB CPU skipped: no DO token` | Add repo secret `DO_MONITORING_READ_TOKEN` (DO custom-scope token: `monitoring:read` + `database:read`), re-run `Deploy posthog-daily-digest` |
+| `DB CPU unavailable: ... 401/403` | Token expired or lacks a scope; mint a new one and update the repo secret |
+| `... trigger not checked` | An exporter metric is missing; check `ops/k8s/mongo-metrics/` and the exporter version |
+| `some Prometheus reads failed` / `WiredTiger unavailable` | `kubectl -n monitoring get pods`; check `mongodb_up` (ops/k8s/mongo-metrics/) |
+| `DB section unavailable: No module named 'digest_db'` | `season-gate` ConfigMap missing; re-run the deploy workflow |
+
+A DB resize also shows up the next morning as 1 Mongo restart (amber). That is expected.
