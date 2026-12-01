@@ -1671,11 +1671,16 @@ public class PluginService {
               .filter(stat -> stat.getDateTime().isAfter(LocalDateTime.now().withHour(0).withMinute(0).withSecond(0)))
               .toList()
               .size();
-          boolean isPSAPlayingNow = show.getPsaSequences().stream()
-              .anyMatch(psaSequence -> StringUtils.equalsIgnoreCase(show.getPlayingNow(), psaSequence.getName()));
+          // No "is a PSA playing now" guard here: this call picks the song
+          // that plays AFTER whatever is playing, and the PSA queued below
+          // plays after that song. A PSA playing now says nothing about the
+          // slot after the winner, so such a guard skipped every other PSA
+          // at psaFrequency=1. Back-to-back PSAs are already impossible: a
+          // PSA winner never reaches this block (!winningSequenceIsPSA), and
+          // isPsaInVotes below keeps at most one PSA vote pending.
           Integer psaFrequency = show.getPreferences().getPsaFrequency();
           if (psaFrequency != null && psaFrequency > 0
-              && voteWinsToday % psaFrequency == 0 && !isPSAPlayingNow) {
+              && voteWinsToday % psaFrequency == 0) {
             // Honor the Q1 enabled toggle (review item 7) and treat a
             // never-played PSA (null lastPlayed) as highest priority via
             // nullsFirst rather than excluding it (review item 12) — a
