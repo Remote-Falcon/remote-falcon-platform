@@ -64,7 +64,7 @@ describe('RequestsPerNight', () => {
     expect(screen.getByText('Requests per night')).toBeTruthy();
     expect(screen.getByText('1,240 requests across 3 nights')).toBeTruthy();
     expect(mocks.chartProps.timezone).toBe(TZ);
-    expect(mocks.chartProps.chartData).toEqual({
+    expect(mocks.chartProps.chartData).toMatchObject({
       name: 'Requests',
       yValue: 'Requests: ',
       data: [
@@ -73,6 +73,33 @@ describe('RequestsPerNight', () => {
         [day('2026-12-03'), 1200]
       ]
     });
+  });
+
+  it('lists the sequences requested each night in the tooltip, by display name', () => {
+    mocks.state.show.show.sequences = [{ name: 'wiz_v2', displayName: 'Wizards in Winter' }];
+    const stats = {
+      loading: false,
+      data: {
+        jukeboxByDate: [
+          {
+            date: day('2026-12-01'),
+            total: 5,
+            sequences: [
+              { name: 'Jingle', total: 1 },
+              { name: 'wiz_v2', total: 4 }
+            ]
+          },
+          { date: day('2026-12-02'), total: 0, sequences: [] },
+          { date: day('2026-12-04'), total: 3, sequences: [{ name: 'Future', total: 3 }] }
+        ]
+      }
+    };
+    render(<RequestsPerNight stats={stats} />);
+
+    const { seriesLabels, data } = mocks.chartProps.chartData;
+    expect(seriesLabels).toHaveLength(data.length);
+    expect(seriesLabels[0].map((l) => l.name)).toEqual(['Wizards in Winter', 'Jingle']);
+    expect(seriesLabels[1]).toEqual([]);
   });
 
   it('charts votes in voting mode', () => {

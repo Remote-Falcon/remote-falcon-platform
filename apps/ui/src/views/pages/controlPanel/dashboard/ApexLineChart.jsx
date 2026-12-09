@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 
 import { useTheme } from '@mui/material/styles';
-import _ from 'lodash';
 import moment from 'moment-timezone';
 import PropTypes from 'prop-types';
 import ReactApexChart from 'react-apexcharts';
 
 import useConfig from '../../../../hooks/useConfig';
+
+import { renderBreakdownTooltip } from './breakdownTooltip';
 
 const lineChartOptions = {
   chart: {
@@ -41,18 +42,19 @@ const ApexLineChart = ({ timezone, ...otherProps }) => {
 
   const [options, setOptions] = useState(lineChartOptions);
 
-  const tootlipYFormatter = (seriesLabels) => {
-    let title = '';
-    if (seriesLabels) {
-      _.forEach(seriesLabels, (seriesLabel) => {
-        title += `${seriesLabel.label}${seriesLabel.value}`;
-      });
-      title += '<br/>';
-    }
-    return title;
-  };
-
   useEffect(() => {
+    const tz = timezone || moment.tz.guess();
+    const { seriesLabels, yValue } = otherProps.chartData || {};
+    // With a per-point breakdown (chartData.seriesLabels[i] = [{ name, total }])
+    // the tooltip is drawn by hand so the total sits above the rows.
+    const custom = seriesLabels
+      ? ({ series, seriesIndex, dataPointIndex, w }) =>
+          renderBreakdownTooltip({
+            heading: moment.tz(w.globals.seriesX[seriesIndex][dataPointIndex], tz).format('MMM DD, YYYY'),
+            total: `${yValue}${Number(series[seriesIndex][dataPointIndex]).toLocaleString()}`,
+            rows: seriesLabels[dataPointIndex]
+          })
+      : undefined;
     setOptions((prevState) => ({
       ...prevState,
       colors: [secondary],
@@ -68,7 +70,6 @@ const ApexLineChart = ({ timezone, ...otherProps }) => {
             colors: primary
           },
           formatter(value) {
-            const tz = timezone || moment.tz.guess();
             return moment.tz(value, tz).format('MMM DD');
           }
         }
@@ -88,27 +89,21 @@ const ApexLineChart = ({ timezone, ...otherProps }) => {
         theme: navType === 'dark' ? 'dark' : 'light',
         x: {
           formatter(value) {
-            const tz = timezone || moment.tz.guess();
             return moment.tz(value, tz).format('MMM DD, YYYY');
           }
         },
         y: {
           formatter(value) {
-            return `${otherProps.chartData?.yValue}${value}`;
-          },
-          title: {
-            // eslint-disable-next-line no-unused-vars
-            formatter(value, { series, seriesIndex, dataPointIndex, w }) {
-              return tootlipYFormatter(_.nth(otherProps.chartData?.seriesLabels, dataPointIndex));
-            }
+            return `${yValue}${value}`;
           }
         },
+        custom,
         marker: {
           show: false
         }
       }
     }));
-  }, [darkLight, grey200, navType, otherProps.chartData?.seriesLabels, otherProps.chartData?.yValue, primary, secondary, timezone]);
+  }, [darkLight, grey200, navType, otherProps.chartData, primary, secondary, timezone]);
   return (
     <div id="chart">
       <ReactApexChart options={options} series={[otherProps.chartData]} type="line" height={350} />
