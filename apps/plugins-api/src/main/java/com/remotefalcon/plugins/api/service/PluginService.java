@@ -1930,6 +1930,14 @@ public class PluginService {
     }
     boolean enabled = StringUtils.equalsIgnoreCase("Y", request.getViewerControlEnabled());
     Bson update = Updates.set("preferences.viewerControlEnabled", enabled);
+    // A real on/off change restarts the PSA cadence counter, as
+    // toggleViewerControl and the control panel do. Plays tick it whether or
+    // not viewer control is on, so without this a show going live carries a
+    // stale count and fires a managed PSA after its first sequence. A repeated
+    // "On" (looping schedule) leaves it alone, or PSAs might never fire.
+    if (enabled != Boolean.TRUE.equals(show.getPreferences().getViewerControlEnabled())) {
+      update = Updates.combine(update, Updates.set("preferences.sequencesPlayed", 0));
+    }
     if (enabled) {
       // #162 — enabling viewer control opens a fresh votes-left session window.
       update = Updates.combine(update,
