@@ -1932,8 +1932,13 @@ public class PluginService {
     Bson update = Updates.set("preferences.viewerControlEnabled", enabled);
     if (enabled) {
       // #162 — enabling viewer control opens a fresh votes-left session window.
+      // It also restarts the PSA cadence counter, as toggleViewerControl and
+      // the control panel do: plays tick it whether or not viewer control is
+      // on, so a stale count from the regular show (or last night) would fire
+      // a managed PSA right after the first sequence of the RF playlist.
       update = Updates.combine(update,
-          Updates.set("preferences.votingWindowStartedAt", LocalDateTime.now(ZoneOffset.UTC)));
+          Updates.set("preferences.votingWindowStartedAt", LocalDateTime.now(ZoneOffset.UTC)),
+          Updates.set("preferences.sequencesPlayed", 0));
     }
     Show.mongoCollection().updateOne(Filters.eq("showToken", show.getShowToken()), update);
     return PluginResponse.builder().viewerControlEnabled(enabled).build();

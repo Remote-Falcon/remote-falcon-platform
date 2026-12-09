@@ -455,6 +455,56 @@ class PluginControllerIntegrationTest {
   }
 
   @Test
+  @Order(14)
+  @DisplayName("E2E: updateViewerControl Y - Restarts the PSA cadence counter")
+  void testUpdateViewerControl_Enable_ResetsSequencesPlayed() {
+    // The counter ticks on every play FPP reports, viewer control on or off,
+    // so the plugin's "Turn Viewer Control On" command must start it over the
+    // way toggleViewerControl and the control panel do. Left stale, a show
+    // going live fires a managed PSA right after its first sequence.
+    Show show = showRepository.findByShowToken(TEST_SHOW_TOKEN).orElseThrow();
+    show.getPreferences().setViewerControlEnabled(false);
+    show.getPreferences().setSequencesPlayed(8);
+    showRepository.update(show);
+
+    given()
+        .header("showtoken", TEST_SHOW_TOKEN)
+        .contentType(ContentType.JSON)
+        .body(ViewerControlRequest.builder().viewerControlEnabled("Y").build())
+        .when()
+        .post("/updateViewerControl")
+        .then()
+        .statusCode(200)
+        .body("viewerControlEnabled", equalTo(true));
+
+    Show updatedShow = showRepository.findByShowToken(TEST_SHOW_TOKEN).orElseThrow();
+    assertTrue(updatedShow.getPreferences().getViewerControlEnabled());
+    assertEquals(0, updatedShow.getPreferences().getSequencesPlayed());
+  }
+
+  @Test
+  @Order(14)
+  @DisplayName("E2E: updateViewerControl N - Leaves the PSA cadence counter alone")
+  void testUpdateViewerControl_Disable_KeepsSequencesPlayed() {
+    Show show = showRepository.findByShowToken(TEST_SHOW_TOKEN).orElseThrow();
+    show.getPreferences().setSequencesPlayed(8);
+    showRepository.update(show);
+
+    given()
+        .header("showtoken", TEST_SHOW_TOKEN)
+        .contentType(ContentType.JSON)
+        .body(ViewerControlRequest.builder().viewerControlEnabled("N").build())
+        .when()
+        .post("/updateViewerControl")
+        .then()
+        .statusCode(200)
+        .body("viewerControlEnabled", equalTo(false));
+
+    Show updatedShow = showRepository.findByShowToken(TEST_SHOW_TOKEN).orElseThrow();
+    assertEquals(8, updatedShow.getPreferences().getSequencesPlayed());
+  }
+
+  @Test
   @Order(15)
   @DisplayName("E2E: updateManagedPsa - Sets managed PSA from Y/N")
   void testUpdateManagedPsa_Success() {
