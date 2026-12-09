@@ -10,14 +10,15 @@ import { useSelector } from '../../../../store';
 import { ViewerControlMode } from '../../../../utils/enum';
 import ApexLineChart from '../dashboard/ApexLineChart';
 
-import { buildNightlySeries } from './nightlySeries';
+import { buildNightlyLabels, buildNightlySeries } from './nightlySeries';
 import useAnalyticsFilters from './useAnalyticsFilters';
 
 // Show-total requests (jukebox) or votes (voting) per night across the
 // selected range. Restores the "Sequence Requests by Date" line chart the
 // old dashboard had before the May 2026 rebuild; operators asked for the
-// simple trend line back. stats is the useDashboardStats result,
-// fetched once by OverviewTab.
+// simple trend line back, including the old tooltip that listed each
+// night's songs most-requested first. stats is the useDashboardStats
+// result, fetched once by OverviewTab.
 const RequestsPerNight = ({ stats }) => {
   const { timezone } = useAnalyticsFilters();
   const { show } = useSelector((state) => state.show);
@@ -26,12 +27,14 @@ const RequestsPerNight = ({ stats }) => {
   const noun = isJukebox ? 'Requests' : 'Votes';
   const title = `${noun} per night`;
 
-  const series = useMemo(
-    () => buildNightlySeries(stats.data?.[isJukebox ? 'jukeboxByDate' : 'votingByDate'], timezone),
-    [stats.data, isJukebox, timezone]
-  );
+  const days = stats.data?.[isJukebox ? 'jukeboxByDate' : 'votingByDate'];
+  const series = useMemo(() => buildNightlySeries(days, timezone), [days, timezone]);
+  const seriesLabels = useMemo(() => {
+    const displayNames = new Map((show?.sequences || []).map((seq) => [seq.name, seq.displayName]));
+    return buildNightlyLabels(days, timezone, { nameFor: (name) => displayNames.get(name) });
+  }, [days, timezone, show?.sequences]);
   const total = useMemo(() => series.reduce((acc, [, value]) => acc + value, 0), [series]);
-  const chartData = useMemo(() => ({ name: noun, yValue: `${noun}: `, data: series }), [noun, series]);
+  const chartData = useMemo(() => ({ name: noun, yValue: `${noun}: `, data: series, seriesLabels }), [noun, series, seriesLabels]);
 
   if (stats.loading) {
     return (

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import moment from 'moment-timezone';
 
-import { buildNightlySeries } from '../nightlySeries';
+import { buildNightlyLabels, buildNightlySeries } from '../nightlySeries';
 
 // Feeds the "Requests per night" line chart on the Overview tab. The
 // server zero-fills the whole requested range, future days included, so
@@ -60,5 +60,45 @@ describe('buildNightlySeries', () => {
   it('returns an empty series without days or a timezone', () => {
     expect(buildNightlySeries(undefined, TZ, NOW)).toEqual([]);
     expect(buildNightlySeries([{ date: dayMs('2026-12-01'), total: 1 }], undefined, NOW)).toEqual([]);
+  });
+});
+
+// Tooltip rows under each night's total: the songs requested that night,
+// most first. Restores the pre-May-2026 dashboard tooltip operators used
+// as a quick per-night breakdown.
+describe('buildNightlyLabels', () => {
+  const seq = (name, total) => ({ name, total });
+
+  it('lists each night\'s sequences most-requested first, aligned with the series', () => {
+    const days = [
+      { date: dayMs('2026-12-01'), total: 5, sequences: [seq('Jingle', 1), seq('Wizards', 4)] },
+      { date: dayMs('2026-12-02'), total: 0, sequences: [] },
+      { date: dayMs('2026-12-03'), total: 9, sequences: [seq('Future', 9)] }
+    ];
+    const labels = buildNightlyLabels(days, TZ, { now: NOW });
+
+    expect(labels).toHaveLength(buildNightlySeries(days, TZ, NOW).length);
+    expect(labels[0]).toEqual([seq('Wizards', 4), seq('Jingle', 1)]);
+    expect(labels[1]).toEqual([]);
+  });
+
+  it('uses the display name when one is known', () => {
+    const days = [{ date: dayMs('2026-12-01'), total: 2, sequences: [seq('wizards_v2', 2)] }];
+    const nameFor = (name) => ({ wizards_v2: 'Wizards in Winter' })[name];
+    expect(buildNightlyLabels(days, TZ, { now: NOW, nameFor })[0]).toEqual([seq('Wizards in Winter', 2)]);
+  });
+
+  it('caps a busy night and summarizes the rest', () => {
+    const sequences = Array.from({ length: 18 }, (_, i) => seq(`S${i}`, 100 - i));
+    const labels = buildNightlyLabels([{ date: dayMs('2026-12-01'), total: 1, sequences }], TZ, { now: NOW, limit: 15 })[0];
+
+    expect(labels).toHaveLength(16);
+    expect(labels[14]).toEqual(seq('S14', 86));
+    expect(labels[15]).toEqual(seq('+3 more', 252));
+  });
+
+  it('returns no labels without days or a timezone', () => {
+    expect(buildNightlyLabels(undefined, TZ, { now: NOW })).toEqual([]);
+    expect(buildNightlyLabels([{ date: dayMs('2026-12-01'), total: 1 }], undefined, { now: NOW })).toEqual([]);
   });
 });
