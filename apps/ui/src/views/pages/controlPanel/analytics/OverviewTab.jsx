@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 
-import { Grid, Skeleton, Stack } from '@mui/material';
+import { Box, Grid, Skeleton, Stack } from '@mui/material';
 import PropTypes from 'prop-types';
 
 import StatTile from '../../../../ui-component/StatTile';
@@ -66,8 +66,8 @@ const HeroStatsRow = ({ current }) => {
   if (current.loading) {
     return (
       <Grid container spacing={2}>
-        {[0, 1, 2, 3].map((i) => (
-          <Grid item xs={12} sm={6} md={3} key={i}>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <Grid item xs={12} sm={6} md key={i}>
             <Skeleton variant="rectangular" height={120} sx={{ borderRadius: 1 }} />
           </Grid>
         ))}
@@ -81,7 +81,7 @@ const HeroStatsRow = ({ current }) => {
 
   return (
     <Grid container spacing={2}>
-      <Grid item xs={12} sm={6} md={3}>
+      <Grid item xs={12} sm={6} md>
         <StatTile
           label="Unique viewers"
           value={stats.uniqueViewers}
@@ -91,7 +91,7 @@ const HeroStatsRow = ({ current }) => {
           delta={compareToPrior && priorStats ? formatPctDelta(stats.uniqueViewers, priorStats.uniqueViewers) : null}
         />
       </Grid>
-      <Grid item xs={12} sm={6} md={3}>
+      <Grid item xs={12} sm={6} md>
         <StatTile
           label="Total page hits"
           value={stats.totalViewers}
@@ -101,7 +101,7 @@ const HeroStatsRow = ({ current }) => {
           delta={compareToPrior && priorStats ? formatPctDelta(stats.totalViewers, priorStats.totalViewers) : null}
         />
       </Grid>
-      <Grid item xs={12} sm={6} md={3}>
+      <Grid item xs={12} sm={6} md>
         <StatTile
           label={interactionLabel}
           value={stats.interactions}
@@ -110,7 +110,7 @@ const HeroStatsRow = ({ current }) => {
           delta={compareToPrior && priorStats ? formatPctDelta(stats.interactions, priorStats.interactions) : null}
         />
       </Grid>
-      <Grid item xs={12} sm={6} md={3}>
+      <Grid item xs={12} sm={6} md>
         <StatTile
           label="Active nights"
           value={stats.activeNights}
@@ -119,7 +119,7 @@ const HeroStatsRow = ({ current }) => {
           delta={compareToPrior && priorStats ? formatPctDelta(stats.activeNights, priorStats.activeNights) : null}
         />
       </Grid>
-      <Grid item xs={12} sm={6} md={3}>
+      <Grid item xs={12} sm={6} md>
         <QrVisitsTile
           visits={current.data.qrVisits}
           delta={
@@ -151,7 +151,12 @@ const OverviewTab = () => {
   const stats = useDashboardStats(range);
   return (
     <Stack spacing={2}>
-      <HeroStatsRow current={stats} />
+      {/* Box wrapper: Stack zeroes its children's margins, which strips the
+          Grid container's negative spacing offset and pushes the row 16px
+          out of line with the cards below. */}
+      <Box>
+        <HeroStatsRow current={stats} />
+      </Box>
       <RequestsPerNight stats={stats} />
       <CalendarHeatmap stats={stats} />
       <HourlyHeatmap />

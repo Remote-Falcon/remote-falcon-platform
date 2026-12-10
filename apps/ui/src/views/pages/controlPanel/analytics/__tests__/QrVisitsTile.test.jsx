@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 import QrVisitsTile from '../QrVisitsTile';
+
+const openHint = async () => {
+  fireEvent.mouseOver(screen.getByRole('button', { name: 'How QR code visits are counted' }));
+  return screen.findByTestId('qr-visits-empty');
+};
 
 const renderTile = (props) =>
   render(
@@ -12,31 +17,31 @@ const renderTile = (props) =>
   );
 
 describe('QrVisitsTile (#189)', () => {
-  it('zero state points to the QR Code page toggle and says counting starts from this release', () => {
+  it('zero state keeps the setup help in a tooltip, off the card', async () => {
     renderTile({ visits: { unique: 0, total: 0 } });
 
-    expect(screen.getByText('Visits from your QR code')).toBeTruthy();
-    const hint = screen.getByTestId('qr-visits-empty');
+    expect(screen.getByText('QR Code Visits')).toBeTruthy();
+    expect(screen.queryByText(/Tag with print campaign/)).toBeNull();
+    const hint = await openHint();
     expect(hint.textContent).toContain('Tag with print campaign');
     expect(hint.textContent).toContain('Counting starts from this release');
     expect(screen.getByRole('link', { name: 'QR Code page' }).getAttribute('href')).toBe('/control-panel/qr-code');
   });
 
-  it('treats a response without qrVisits (older backend) as the zero state', () => {
+  it('treats a response without qrVisits (older backend) as the zero state', async () => {
     renderTile({ visits: undefined });
-    expect(screen.getByTestId('qr-visits-empty')).toBeTruthy();
+    expect(await openHint()).toBeTruthy();
   });
 
-  it('zero state hides any compare badge so the setup hint stays visible', () => {
+  it('zero state hides any compare badge', () => {
     renderTile({ visits: { unique: 0, total: 0 }, delta: { text: '-100% vs prior', color: 'error.main' } });
     expect(screen.queryByText('-100% vs prior')).toBeNull();
-    expect(screen.getByTestId('qr-visits-empty')).toBeTruthy();
   });
 
   it('shows unique viewers and hits', () => {
     renderTile({ visits: { unique: 12, total: 30 } });
 
-    expect(screen.queryByTestId('qr-visits-empty')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'How QR code visits are counted' })).toBeNull();
     expect(screen.getByText('12')).toBeTruthy();
     expect(screen.getByText(/viewers · 30 hits/)).toBeTruthy();
   });
