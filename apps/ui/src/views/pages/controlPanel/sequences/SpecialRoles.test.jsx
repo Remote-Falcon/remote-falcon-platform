@@ -88,6 +88,13 @@ describe('SpecialRoles tab', () => {
     expect(chip).toHaveTextContent(/Donation PSA/i);
   });
 
+  // #212: the server clears nextPsaOverride when it queues the PSA, so the
+  // chip must follow pendingPsaOverride (the queued row) instead.
+  it('keeps the "Next override" chip while the queued PSA is pending', () => {
+    renderTab({ showOverrides: { nextPsaOverride: null, pendingPsaOverride: 'Donation PSA' } });
+    expect(screen.getByText('Next override: Donation PSA')).toBeInTheDocument();
+  });
+
   it('calls updatePsaEnabled with the correct variables when the row Switch is toggled', async () => {
     const user = userEvent.setup();
     let calledWith = null;
