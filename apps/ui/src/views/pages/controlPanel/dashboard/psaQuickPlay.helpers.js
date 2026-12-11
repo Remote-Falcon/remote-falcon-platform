@@ -17,3 +17,16 @@ export const visibleEnabledPsas = (psaSequences) =>
   (psaSequences || [])
     .filter((p) => p && p.name && p.enabled !== false)
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+
+/**
+ * The owner's "Play next" PSA that is queued but hasn't played, or '' (#212).
+ *
+ * Reads the server-derived `pendingPsaOverride` (the queued override row).
+ * `nextPsaOverride` is cleared when the PSA is queued, so on its own it made
+ * the pending chip and its Cancel vanish at the next poll. It stays as the
+ * fallback for payloads that don't select the new field.
+ *
+ * @param {{pendingPsaOverride?: string|null, nextPsaOverride?: string|null}|null|undefined} show
+ * @returns {string}
+ */
+export const pendingPsaName = (show) => show?.pendingPsaOverride || show?.nextPsaOverride || '';

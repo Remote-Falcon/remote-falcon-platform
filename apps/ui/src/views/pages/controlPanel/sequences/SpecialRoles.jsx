@@ -26,6 +26,7 @@ import {
 } from '@mui/material';
 import { IconChevronRight, IconGripVertical, IconPlayerPlay, IconPlus, IconTrash } from '@tabler/icons-react';
 import _ from 'lodash';
+import { pendingPsaName } from '../dashboard/psaQuickPlay.helpers';
 import moment from 'moment/moment';
 
 import {
@@ -83,9 +84,9 @@ const SpecialRoles = () => {
   const [setVoteLeaderSequenceMutation] = useMutation(SET_VOTE_LEADER_SEQUENCE);
 
   // Refetch the show so the Q7 "Next override" pill clears soon after FPP
-  // consumes the override server-side. The plugin path's atomic update in
-  // PluginService.updateWhatsPlaying persists nextPsaOverride = null when
-  // handlePsaOverride fires; we just need to surface that on the client.
+  // takes the queued PSA. setNextPsaOverride queues the PSA and clears
+  // nextPsaOverride at once, so pending is the server-derived
+  // pendingPsaOverride (the queued row), not that field (#212).
   // onCompleted is passed at call time (not as a hook option) to match the
   // pattern used elsewhere — Apollo warns about onCompleted in useLazyQuery
   // when it's set at hook construction.
@@ -98,7 +99,7 @@ const SpecialRoles = () => {
   const sequences = useMemo(() => show?.sequences || [], [show]);
   const requestLeader = show?.requestLeaderSequence || '';
   const voteLeader = show?.voteLeaderSequence || '';
-  const nextOverride = show?.nextPsaOverride || '';
+  const nextOverride = pendingPsaName(show);
 
   // Poll for the override clearing while one is pending. FPP consumes the
   // override at its next sequence boundary; without polling, the operator
@@ -229,10 +230,10 @@ const SpecialRoles = () => {
   const handlePlayNext = (name) => {
     setBusy(true);
     // Optimistic indicator update.
-    dispatch(setShow({ ...show, nextPsaOverride: name }));
+    dispatch(setShow({ ...show, pendingPsaOverride: name }));
     setNextPsaOverrideService(name, setNextPsaOverrideMutation, (response) => {
       if (!response?.success) {
-        dispatch(setShow({ ...show, nextPsaOverride: show?.nextPsaOverride || null }));
+        dispatch(setShow({ ...show }));
       }
       showAlert(dispatch, response?.toast);
       setBusy(false);
@@ -241,10 +242,10 @@ const SpecialRoles = () => {
 
   const handleClearOverride = () => {
     setBusy(true);
-    dispatch(setShow({ ...show, nextPsaOverride: null }));
+    dispatch(setShow({ ...show, nextPsaOverride: null, pendingPsaOverride: null }));
     setNextPsaOverrideService(null, setNextPsaOverrideMutation, (response) => {
       if (!response?.success) {
-        dispatch(setShow({ ...show, nextPsaOverride: show?.nextPsaOverride || null }));
+        dispatch(setShow({ ...show }));
       }
       showAlert(dispatch, response?.toast);
       setBusy(false);
