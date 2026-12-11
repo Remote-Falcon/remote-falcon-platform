@@ -1,5 +1,6 @@
 package com.remotefalcon.controlpanel.controller;
 
+import com.remotefalcon.controlpanel.util.PendingPsaOverride;
 import com.remotefalcon.controlpanel.aop.RequiresAccess;
 import com.remotefalcon.controlpanel.aop.RequiresAdminAccess;
 import com.remotefalcon.controlpanel.response.MfaEnrollment;
@@ -342,6 +343,14 @@ public class GraphQLController {
     @SchemaMapping(typeName = "Show", field = "mfaEnabled")
     public Boolean mfaEnabled(Show show) {
         return show.getMfa() != null && Boolean.TRUE.equals(show.getMfa().getEnabled());
+    }
+
+    // #212 — the owner's "Play next" PSA that hasn't played yet, read from the
+    // queued row. nextPsaOverride is cleared when the PSA is queued, so the UI
+    // can't use it to show the pending chip / Cancel.
+    @SchemaMapping(typeName = "Show", field = "pendingPsaOverride")
+    public String pendingPsaOverride(Show show) {
+        return PendingPsaOverride.name(show);
     }
 
     @QueryMapping
