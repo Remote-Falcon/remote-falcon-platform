@@ -6,7 +6,6 @@ import SaveTwoToneIcon from '@mui/icons-material/SaveTwoTone';
 import { Button, Grid, CardActions, Divider, Typography, Switch, TextField, Autocomplete, IconButton, Tooltip, Stack } from '@mui/material';
 import { IconChevronRight } from '@tabler/icons-react';
 import _ from 'lodash';
-import moment from 'moment/moment';
 import { Link as RouterLink } from 'react-router-dom';
 
 import ExcludeThisNetworkButton from '../../../../ui-component/ExcludeThisNetworkButton';
@@ -31,15 +30,15 @@ const locationCheckMethods = [
 // Kept for backwards-compatible test coverage of the #66 chip-save
 // regression guard. The list-management UI itself moved to the
 // Sequences page → Special Roles tab in PSA-v2 PR-5, but the helper's
-// contract (array-shape, normalized order, stamped lastPlayed) is
+// contract (array-shape, normalized order, server-stamped lastPlayed) is
 // still useful to keep pinned because the new tab uses the same shape
 // when it persists wholesale add/remove ops.
 export const buildPsaSequencesFromAutocompleteValue = (value) => {
   const safeValue = Array.isArray(value) ? value : [];
   const seqs = safeValue.map((psaSequence, index) => ({
     name: psaSequence?.label,
-    order: index,
-    lastPlayed: moment().format('YYYY-MM-DDTHH:mm:ss')
+    order: index
+    // No lastPlayed: the server owns it (#225).
   }));
   const selected = safeValue.map((psaSequence) => ({
     label: psaSequence?.label,

@@ -805,6 +805,48 @@ class GraphQLMutationServiceTest {
         assertThat(show.getPsaSequences()).isEqualTo(psas);
     }
 
+    // #225: lastPlayed is server-owned. The client's copy is either stale (a
+    // reorder after the plugin has played PSAs) or stamped from the browser's
+    // local clock with no zone, which the server stores as UTC. An operator at
+    // UTC+10 added PSAs stamped 10 hours in the future, so the plugin's
+    // round-robin (min lastPlayed) picked the first PSA every tick all night.
+    @Test
+    void updatePsaSequences_keepsStoredLastPlayed_ignoringClientValue() {
+        stubAuth();
+        LocalDateTime stored = LocalDateTime.of(2026, 12, 6, 9, 5, 22);
+        Show show = Show.builder().showToken(SHOW_TOKEN)
+                .psaSequences(new ArrayList<>(List.of(
+                        PsaSequence.builder().name("psa-1").order(0).lastPlayed(stored).build())))
+                .build();
+        when(showRepository.findByShowToken(SHOW_TOKEN)).thenReturn(Optional.of(show));
+
+        LocalDateTime staleClientValue = LocalDateTime.of(2026, 12, 5, 17, 13, 12);
+        assertThat(service.updatePsaSequences(List.of(
+                PsaSequence.builder().name("psa-1").order(3).lastPlayed(staleClientValue).build()))).isTrue();
+
+        assertThat(show.getPsaSequences()).singleElement().satisfies(psa -> {
+            assertThat(psa.getLastPlayed()).isEqualTo(stored);
+            assertThat(psa.getOrder()).isEqualTo(3);
+        });
+    }
+
+    @Test
+    void updatePsaSequences_stampsNewPsaWithServerTime_ignoringClientValue() {
+        stubAuth();
+        Show show = Show.builder().showToken(SHOW_TOKEN).psaSequences(new ArrayList<>()).build();
+        when(showRepository.findByShowToken(SHOW_TOKEN)).thenReturn(Optional.of(show));
+
+        LocalDateTime before = LocalDateTime.now();
+        LocalDateTime browserLocalAheadOfUtc = before.plusHours(10);
+        assertThat(service.updatePsaSequences(List.of(
+                PsaSequence.builder().name("psa-new").lastPlayed(browserLocalAheadOfUtc).build()))).isTrue();
+        LocalDateTime after = LocalDateTime.now();
+
+        assertThat(show.getPsaSequences()).singleElement()
+                .extracting(PsaSequence::getLastPlayed)
+                .satisfies(lp -> assertThat(lp).isBetween(before, after));
+    }
+
     // ---- PSA-v2 PR-5 mutations: updatePsaEnabled / setNextPsaOverride /
     //                            setRequestLeaderSequence / setVoteLeaderSequence
 

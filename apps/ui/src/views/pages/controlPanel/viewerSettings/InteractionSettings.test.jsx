@@ -46,14 +46,13 @@ describe('buildPsaSequencesFromAutocompleteValue', () => {
     expect(selected[0]).toEqual({ label: 'Announcement', id: 'Announcement' });
   });
 
-  it('stamps lastPlayed on every entry (server expects an ISO-like string)', () => {
+  it('does not stamp lastPlayed (the server owns it, #225)', () => {
     const { seqs } = buildPsaSequencesFromAutocompleteValue([
       { label: 'A', id: 'A' },
       { label: 'B', id: 'B' }
     ]);
     seqs.forEach((s) => {
-      expect(typeof s.lastPlayed).toBe('string');
-      expect(s.lastPlayed.length).toBeGreaterThan(0);
+      expect(s).not.toHaveProperty('lastPlayed');
     });
   });
 
