@@ -1,19 +1,21 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MockedProvider } from '@apollo/client/testing';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
+import moment from 'moment/moment';
 
-import SpecialRoles from './SpecialRoles';
+import SpecialRoles, { formatLastPlayed } from './SpecialRoles';
 import { store } from '../../../../store';
 import { setShow } from '../../../../store/slices/show';
 import {
   SET_NEXT_PSA_OVERRIDE,
   SET_REQUEST_LEADER_SEQUENCE,
   SET_VOTE_LEADER_SEQUENCE,
-  UPDATE_PSA_ENABLED
+  UPDATE_PSA_ENABLED,
+  UPDATE_PSA_SEQUENCES
 } from '../../../../utils/graphql/controlPanel/mutations';
 
 // PSA-v2 PR-5 — Special Roles tab tests. The component is the only place
@@ -183,5 +185,61 @@ describe('SpecialRoles tab', () => {
     await user.click(option);
 
     await waitFor(() => expect(calledWith).toBe('Vote Winner Bumper'));
+  });
+  // #225: the browser must not stamp lastPlayed. Its local clock has no zone
+  // and the server stores it as UTC, which put new PSAs 10 hours in the
+  // future for a UTC+10 show and pinned the round-robin on one PSA. The
+  // server owns lastPlayed now; the new entry goes up without one.
+  it('adds a PSA without sending a lastPlayed for the new entry', async () => {
+    const user = userEvent.setup();
+    let calledWith = null;
+    const expected = [
+      { name: 'Welcome Announcement', order: 0, lastPlayed: null, enabled: true },
+      { name: 'Donation PSA', order: 1, lastPlayed: '2026-05-30T19:00:00', enabled: true },
+      { name: 'Carol of the Bells', order: 2, enabled: true }
+    ];
+    const mocks = [
+      {
+        request: { query: UPDATE_PSA_SEQUENCES, variables: { psaSequences: expected } },
+        result: () => {
+          calledWith = expected;
+          return { data: { updatePsaSequences: true } };
+        }
+      }
+    ];
+    renderTab({ mocks });
+
+    const input = screen.getByLabelText('Add a PSA from your sequences');
+    await user.click(input);
+    await user.type(input, 'Carol');
+    await user.click(await screen.findByRole('option', { name: 'Carol of the Bells' }));
+    await user.click(screen.getByRole('button', { name: 'Add PSA' }));
+
+    await waitFor(() => expect(calledWith).toEqual(expected));
+  });
+});
+
+// lastPlayed arrives as a zone-less UTC string (Java LocalDateTime). Read as
+// browser-local it is off by the viewer's UTC offset: a PSA the plugin just
+// played showed as "10 hours ago" in Queensland (#225).
+describe('formatLastPlayed', () => {
+  // Pin a zone east of UTC so the test fails on a UTC CI runner too. Node
+  // picks up a runtime TZ change for Date (and so moment).
+  const originalTz = process.env.TZ;
+  beforeAll(() => {
+    process.env.TZ = 'Australia/Brisbane';
+  });
+  afterAll(() => {
+    if (originalTz === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTz;
+  });
+
+  it('reads the stored value as UTC', () => {
+    const twoHoursAgoUtc = moment.utc().subtract(2, 'hours').format('YYYY-MM-DDTHH:mm:ss');
+    expect(formatLastPlayed(twoHoursAgoUtc)).toBe('2 hours ago');
+  });
+
+  it('shows Never for a PSA that has not played', () => {
+    expect(formatLastPlayed(null)).toBe('Never');
   });
 });

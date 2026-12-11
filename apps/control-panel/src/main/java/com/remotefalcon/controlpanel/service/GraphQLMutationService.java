@@ -633,6 +633,28 @@ public class GraphQLMutationService {
     public Boolean updatePsaSequences(List<PsaSequence> psaSequences) {
         Optional<Show> show = this.showRepository.findByShowToken(authUtil.getTokenDTO().getShowToken());
         if(show.isPresent()) {
+            // lastPlayed is server-owned (#225): keep the stored value for a
+            // PSA already in the list and stamp a new one with server time.
+            // The client's value is either stale or browser-local time with
+            // no zone, which lands hours in the future for shows east of UTC
+            // and pins the plugin's round-robin (min lastPlayed) on one PSA.
+            Map<String, LocalDateTime> storedLastPlayed = new HashMap<>();
+            if (show.get().getPsaSequences() != null) {
+                for (PsaSequence stored : show.get().getPsaSequences()) {
+                    if (stored != null && stored.getName() != null) {
+                        storedLastPlayed.put(stored.getName(), stored.getLastPlayed());
+                    }
+                }
+            }
+            LocalDateTime now = LocalDateTime.now();
+            if (psaSequences != null) {
+                for (PsaSequence incoming : psaSequences) {
+                    if (incoming == null) continue;
+                    incoming.setLastPlayed(storedLastPlayed.containsKey(incoming.getName())
+                            ? storedLastPlayed.get(incoming.getName())
+                            : now);
+                }
+            }
             show.get().setPsaSequences(psaSequences);
             this.showRepository.save(show.get());
             return true;

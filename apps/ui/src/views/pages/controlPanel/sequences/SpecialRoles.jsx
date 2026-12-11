@@ -63,9 +63,11 @@ import { showAlert } from '../../globalPageHelpers';
 // the existing bell (PRD-002, shipped) — "PSA management has moved to
 // the Sequences page → Special Roles tab." See the redirect helper on
 // Remote Falcon Settings → Interaction Safeguards for the user-visible breadcrumb.
-const formatLastPlayed = (raw) => {
+// lastPlayed is a zone-less UTC string (Java LocalDateTime), so parse it as
+// UTC. Parsed as browser-local it is off by the viewer's UTC offset (#225).
+export const formatLastPlayed = (raw) => {
   if (!raw) return 'Never';
-  const m = moment(raw);
+  const m = moment.utc(raw);
   if (!m.isValid()) return 'Never';
   return m.fromNow();
 };
@@ -165,7 +167,7 @@ const SpecialRoles = () => {
       {
         name: addPsaName.id,
         order: psaSequences.length,
-        lastPlayed: moment().format('YYYY-MM-DDTHH:mm:ss'),
+        // No lastPlayed: the server stamps new PSAs (#225).
         enabled: true
       }
     ];
