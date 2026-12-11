@@ -7,6 +7,7 @@ import com.remotefalcon.controlpanel.response.RotateShowTokenResponse;
 import com.remotefalcon.controlpanel.util.AuthUtil;
 import com.remotefalcon.controlpanel.util.ClientUtil;
 import com.remotefalcon.controlpanel.util.EmailUtil;
+import com.remotefalcon.controlpanel.util.PendingPsaOverride;
 import com.remotefalcon.controlpanel.util.PostHogUtil;
 import com.remotefalcon.controlpanel.util.RandomUtil;
 import com.remotefalcon.controlpanel.util.ShowNames;
@@ -700,7 +701,7 @@ public class GraphQLMutationService {
     // Marker on Request.viewerRequested for entries injected via Q7
     // operator override. Lets setNextPsaOverride(null) find and undo the
     // injection (cancel pending). Mirrors PR-3's "LEADER" marker pattern.
-    private static final String OVERRIDE_REQUEST_MARKER = "OVERRIDE";
+    private static final String OVERRIDE_REQUEST_MARKER = PendingPsaOverride.REQUEST_MARKER;
 
     public Boolean setNextPsaOverride(String name) {
         String showToken = authUtil.getTokenDTO().getShowToken();
