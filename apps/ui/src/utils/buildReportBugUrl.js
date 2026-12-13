@@ -65,4 +65,20 @@ const buildReportBugUrl = (context = {}) => {
   return `${ISSUE_TRACKER_NEW_ISSUE_URL}?${params.toString()}`;
 };
 
+// Opens the pre-filled issue for the current show and page. Shared by the
+// sidebar item and the command palette so both carry the same context.
+// 'noopener,noreferrer' blocks tabnabbing and suppresses the Referer header.
+export const openReportBug = (show) =>
+  window.open(
+    buildReportBugUrl({
+      showSubdomain: show?.showSubdomain,
+      pluginVersion: show?.pluginVersion,
+      fppVersion: show?.fppVersion,
+      pageUrl: window.location.href,
+      userAgent: navigator.userAgent
+    }),
+    '_blank',
+    'noopener,noreferrer'
+  );
+
 export default buildReportBugUrl;

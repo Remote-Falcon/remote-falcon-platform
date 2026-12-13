@@ -19,11 +19,13 @@ import { savePreferencesService } from '../../services/controlPanel/mutations.se
 import { useDispatch, useSelector } from '../../store';
 import { setShow } from '../../store/slices/show';
 import { trackPosthogEvent } from '../../utils/analytics/posthog';
+import { openReportBug } from '../../utils/buildReportBugUrl';
 import { ViewerControlMode } from '../../utils/enum';
 import { DELETE_NOW_PLAYING, RESET_ALL_VOTES, UPDATE_PREFERENCES } from '../../utils/graphql/controlPanel/mutations';
 import { showAlert } from '../../views/pages/globalPageHelpers';
 import { accountSettingsRoutes } from '../../views/pages/controlPanel/accountSettings';
 import { adminRoutes } from '../../views/pages/controlPanel/admin';
+import { sequencesRoutes } from '../../views/pages/controlPanel/sequences';
 import { analyticsRoutes } from '../../views/pages/controlPanel/analytics';
 import { viewerPageTemplatesRoutes } from '../../views/pages/controlPanel/viewerPageTemplates';
 import { viewerSettingsRoutes } from '../../views/pages/controlPanel/viewerSettings';
@@ -61,6 +63,18 @@ const useCommands = () => {
     // Top-level menu items
     controlPanelGroups.forEach((group) => {
       group.children?.forEach((item) => {
+        // Report a bug has no static URL; its link is built at click time.
+        if (item.id === 'report-bug') {
+          commands.push({
+            id: `nav:${item.id}`,
+            label: item.title,
+            hint: `Open · ${group.title}`,
+            group: 'Navigation',
+            icon: <item.icon size={18} stroke={1.75} />,
+            run: () => openReportBug(show)
+          });
+          return;
+        }
         if (!item.url) return;
         if (item.id === 'admin' && show?.showRole !== 'ADMIN') return;
         const label = typeof item.title === 'string' ? item.title : humanize(item.id);
@@ -82,6 +96,9 @@ const useCommands = () => {
 
     // Sub-pages — direct deep links into tabbed sections.
     const SUB_ROUTE_GROUPS = [
+      // The default list tab is the top-level "Sequences" page; listing it
+      // again would show two identical rows.
+      { parent: 'Sequences', items: sequencesRoutes.filter((r) => r.to !== '/control-panel/sequences/list') },
       { parent: 'Settings', items: viewerSettingsRoutes },
       { parent: 'Account', items: accountSettingsRoutes },
       { parent: 'Templates', items: viewerPageTemplatesRoutes },
