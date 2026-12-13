@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 
-import buildReportBugUrl from '../buildReportBugUrl';
+import buildReportBugUrl, { openReportBug } from '../buildReportBugUrl';
 
 // The Report a Bug button stuffs server-sourced context (plugin version,
 // FPP version, subdomain) into a pre-filled GitHub issue. Backtick/newline
@@ -79,5 +79,31 @@ describe('buildReportBugUrl', () => {
     // Numbers stringify.
     expect(body).toContain('0');
     expect(body).toContain('42');
+  });
+});
+
+describe('openReportBug', () => {
+  it('opens the pre-filled issue for the show in a new, isolated tab', () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    openReportBug({ showSubdomain: 'myshow', pluginVersion: '2026.12.01', fppVersion: '9.2' });
+    expect(open).toHaveBeenCalledWith(
+      buildReportBugUrl({
+        showSubdomain: 'myshow',
+        pluginVersion: '2026.12.01',
+        fppVersion: '9.2',
+        pageUrl: window.location.href,
+        userAgent: navigator.userAgent
+      }),
+      '_blank',
+      'noopener,noreferrer'
+    );
+    open.mockRestore();
+  });
+
+  it('tolerates a show that has not loaded yet', () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    openReportBug(null);
+    expect(open).toHaveBeenCalledTimes(1);
+    open.mockRestore();
   });
 });

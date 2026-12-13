@@ -4,7 +4,7 @@ import { Typography } from '@mui/material';
 
 import menuItem from '../../../../menu-items';
 import { useSelector } from '../../../../store';
-import buildReportBugUrl from '../../../../utils/buildReportBugUrl';
+import { openReportBug } from '../../../../utils/buildReportBugUrl';
 
 import NavGroup from './NavGroup';
 
@@ -13,24 +13,9 @@ const MenuList = () => {
   const isAdmin = show?.showRole === 'ADMIN';
 
   // "Report a bug" opens a pre-filled GitHub issue with show/plugin/browser
-  // context auto-baked in. Defined here (not in menu-items/) because the
-  // menu config is a pure declarative export with no access to Redux —
-  // this closure captures show state at render time and is re-bound on
-  // every menu render so the URL reflects the latest plugin/FPP versions.
-  const onClickReportBug = useCallback(() => {
-    const url = buildReportBugUrl({
-      showSubdomain: show?.showSubdomain,
-      pluginVersion: show?.pluginVersion,
-      fppVersion: show?.fppVersion,
-      pageUrl: window.location.href,
-      userAgent: navigator.userAgent
-    });
-    // The third arg is windowFeatures; 'noopener,noreferrer' here both
-    // prevents the opened tab from accessing window.opener (tabnabbing)
-    // and suppresses the Referer header to the target. Bare 'noreferrer'
-    // would be silently ignored as an unknown feature.
-    window.open(url, '_blank', 'noopener,noreferrer');
-  }, [show?.showSubdomain, show?.pluginVersion, show?.fppVersion]);
+  // context. Bound here (not in menu-items/) because the menu config is a
+  // pure declarative export with no access to Redux.
+  const onClickReportBug = useCallback(() => openReportBug(show), [show]);
 
   // Build the menu structure once per render, injecting the live onClick
   // handler into the "report-bug" item. The original config object is
