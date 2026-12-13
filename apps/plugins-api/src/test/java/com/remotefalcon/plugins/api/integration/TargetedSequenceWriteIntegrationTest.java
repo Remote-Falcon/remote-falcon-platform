@@ -742,8 +742,10 @@ class TargetedSequenceWriteIntegrationTest {
     assertEquals(expected, actual);
     assertElementWritesOnly(sentUpdates());
     BsonDocument sent = sentUpdates().getFirst();
-    assertTrue(sent.getDocument("$unset").containsKey("requests.0.viewerRequested"), sent.toJson());
-    assertEquals(1, sent.getDocument("$unset").size(), "only the IP-carrying request: " + sent.toJson());
+    // Only the IP-carrying request is unset, plus the round's pickedVoters
+    // record (a new round starts at every song change).
+    assertEquals(java.util.Set.of("requests.0.viewerRequested", "pickedVoters"),
+        sent.getDocument("$unset").keySet(), "only the IP-carrying request: " + sent.toJson());
     assertTrue(sent.getDocument("$set").containsKey("votes.0.viewersVoted"));
     assertFalse(sent.getDocument("$set").containsKey("votes.1.viewersVoted"), "already empty");
     assertTrue(sent.getDocument("$set").containsKey("votes.2.viewersVoted"));

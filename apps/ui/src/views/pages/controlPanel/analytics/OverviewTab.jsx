@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 
-import { Grid, Skeleton, Stack } from '@mui/material';
+import { Box, Grid, Skeleton, Stack } from '@mui/material';
+import PropTypes from 'prop-types';
 
 import StatTile from '../../../../ui-component/StatTile';
 import { useSelector } from '../../../../store';
@@ -9,6 +10,7 @@ import { ViewerControlMode } from '../../../../utils/enum';
 import CalendarHeatmap from './CalendarHeatmap';
 import HourlyHeatmap from './HourlyHeatmap';
 import QrVisitsTile from './QrVisitsTile';
+import RequestsPerNight from './RequestsPerNight';
 import useAnalyticsFilters from './useAnalyticsFilters';
 import useDashboardStats from './useDashboardStats';
 
@@ -31,10 +33,9 @@ const formatPctDelta = (current, prior) => {
   };
 };
 
-const HeroStatsRow = () => {
-  const { range, priorRange, compareToPrior } = useAnalyticsFilters();
+const HeroStatsRow = ({ current }) => {
+  const { priorRange, compareToPrior } = useAnalyticsFilters();
   const { show } = useSelector((state) => state.show);
-  const current = useDashboardStats(range);
   const prior = useDashboardStats(compareToPrior ? priorRange : null);
 
   const isJukebox = show?.preferences?.viewerControlMode === ViewerControlMode.JUKEBOX;
@@ -65,8 +66,8 @@ const HeroStatsRow = () => {
   if (current.loading) {
     return (
       <Grid container spacing={2}>
-        {[0, 1, 2, 3].map((i) => (
-          <Grid item xs={12} sm={6} md={3} key={i}>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <Grid item xs={12} sm={6} md key={i}>
             <Skeleton variant="rectangular" height={120} sx={{ borderRadius: 1 }} />
           </Grid>
         ))}
@@ -80,7 +81,7 @@ const HeroStatsRow = () => {
 
   return (
     <Grid container spacing={2}>
-      <Grid item xs={12} sm={6} md={3}>
+      <Grid item xs={12} sm={6} md>
         <StatTile
           label="Unique viewers"
           value={stats.uniqueViewers}
@@ -90,7 +91,7 @@ const HeroStatsRow = () => {
           delta={compareToPrior && priorStats ? formatPctDelta(stats.uniqueViewers, priorStats.uniqueViewers) : null}
         />
       </Grid>
-      <Grid item xs={12} sm={6} md={3}>
+      <Grid item xs={12} sm={6} md>
         <StatTile
           label="Total page hits"
           value={stats.totalViewers}
@@ -100,7 +101,7 @@ const HeroStatsRow = () => {
           delta={compareToPrior && priorStats ? formatPctDelta(stats.totalViewers, priorStats.totalViewers) : null}
         />
       </Grid>
-      <Grid item xs={12} sm={6} md={3}>
+      <Grid item xs={12} sm={6} md>
         <StatTile
           label={interactionLabel}
           value={stats.interactions}
@@ -109,7 +110,7 @@ const HeroStatsRow = () => {
           delta={compareToPrior && priorStats ? formatPctDelta(stats.interactions, priorStats.interactions) : null}
         />
       </Grid>
-      <Grid item xs={12} sm={6} md={3}>
+      <Grid item xs={12} sm={6} md>
         <StatTile
           label="Active nights"
           value={stats.activeNights}
@@ -118,7 +119,7 @@ const HeroStatsRow = () => {
           delta={compareToPrior && priorStats ? formatPctDelta(stats.activeNights, priorStats.activeNights) : null}
         />
       </Grid>
-      <Grid item xs={12} sm={6} md={3}>
+      <Grid item xs={12} sm={6} md>
         <QrVisitsTile
           visits={current.data.qrVisits}
           delta={
@@ -138,12 +139,29 @@ const HeroStatsRow = () => {
 // V1 NarrativeSummary was removed at user request — its templated paragraph
 // took up real estate without earning the read. The hero stats row now
 // leads the page directly.
-const OverviewTab = () => (
-  <Stack spacing={2}>
-    <HeroStatsRow />
-    <CalendarHeatmap />
-    <HourlyHeatmap />
-  </Stack>
-);
+// One DASHBOARD_STATS fetch for the range, shared by every card below:
+// the query's cost scales with the show's whole stats history, so each
+// card fetching its own copy multiplied Mongo load on large shows.
+const statsShape = PropTypes.shape({ data: PropTypes.object, loading: PropTypes.bool, error: PropTypes.object });
+
+HeroStatsRow.propTypes = { current: statsShape.isRequired };
+
+const OverviewTab = () => {
+  const { range } = useAnalyticsFilters();
+  const stats = useDashboardStats(range);
+  return (
+    <Stack spacing={2}>
+      {/* Box wrapper: Stack zeroes its children's margins, which strips the
+          Grid container's negative spacing offset and pushes the row 16px
+          out of line with the cards below. */}
+      <Box>
+        <HeroStatsRow current={stats} />
+      </Box>
+      <RequestsPerNight stats={stats} />
+      <CalendarHeatmap stats={stats} />
+      <HourlyHeatmap />
+    </Stack>
+  );
+};
 
 export default OverviewTab;

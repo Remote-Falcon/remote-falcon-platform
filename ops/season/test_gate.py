@@ -254,5 +254,23 @@ class ParsingTest(unittest.TestCase):
                                   http_get=lambda u, t: {"status": "success", "data": {"result": []}})
 
 
+class ResolveDbIdTest(unittest.TestCase):
+    def test_returns_the_named_cluster_id(self):
+        urls = []
+
+        def fake_get(url, token):
+            urls.append(url)
+            return {"databases": [{"id": "a", "name": "other"}, {"id": "b", "name": "remote-falcon-mongo"}]}
+
+        with mock.patch.dict(os.environ, {"RF_GATE_DO_TOKEN": "t"}):
+            self.assertEqual(gate.resolve_db_id("remote-falcon-mongo", http_get=fake_get), "b")
+        self.assertTrue(urls[0].endswith("/databases?per_page=200"))
+
+    def test_missing_or_duplicate_name_is_an_error(self):
+        for dbs in ([], [{"id": "a", "name": "x"}, {"id": "b", "name": "x"}]):
+            with mock.patch.dict(os.environ, {"RF_GATE_DO_TOKEN": "t"}), self.assertRaises(RuntimeError):
+                gate.resolve_db_id("x", http_get=lambda u, t, d=dbs: {"databases": d})
+
+
 if __name__ == "__main__":
     unittest.main()

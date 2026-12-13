@@ -1,7 +1,7 @@
 # Runbook: doks-node-cpu-high (DO Monitoring)
 
 **Alert source:** DO Monitoring `rf-doks-node-cpu-high` ([source](../../ops/do-monitoring/alerts.yml))
-**Fires on:** any DOKS worker droplet (tagged `k8s:4f1406fe-1179-4a9c-9d2e-835c3da34984`) CPU > 85% for 10min
+**Fires on:** any DOKS worker droplet (tagged `k8s:<cluster-id>`; `doctl kubernetes cluster get remote-falcon` gives the ID) CPU > 85% for 10min
 **Severity:** P2 (node degraded; pods on this node will be slow but probably not down)
 
 ## Triage
@@ -37,8 +37,8 @@ If the cluster autoscaler isn't keeping up:
 
 ```sh
 # Manually scale the node pool
-doctl kubernetes cluster node-pool list 4f1406fe-1179-4a9c-9d2e-835c3da34984
-doctl kubernetes cluster node-pool update 4f1406fe-1179-4a9c-9d2e-835c3da34984 <pool-id> --count <N>
+doctl kubernetes cluster node-pool list remote-falcon
+doctl kubernetes cluster node-pool update remote-falcon <pool-id> --count <N>
 ```
 
 For a single misbehaving pod, drain the node to force pods to migrate

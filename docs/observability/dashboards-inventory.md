@@ -116,8 +116,8 @@ new ones must too.
 
 | Report | Schedule | Source of truth | Destination |
 |---|---|---|---|
-| Daily PostHog digest | Daily at 14:00 UTC | [`ops/k8s/posthog-daily-digest/cronjob.yml`](../../ops/k8s/posthog-daily-digest/cronjob.yml) | Discord `#alerts` |
-| Post-deploy error-rate check | Per deploy (10min after rollout) | [`ops/release-validation/check.py`](../../ops/release-validation/check.py) | Discord `#alerts` (verdict ping) + GH Actions logs |
+| Daily PostHog digest | Daily at 14:00 UTC | [`ops/k8s/posthog-daily-digest/cronjob.yml`](../../ops/k8s/posthog-daily-digest/cronjob.yml) | Slack `#rf-alerts` |
+| Post-deploy error-rate check | Per deploy (10min after rollout) | [`ops/release-validation/check.py`](../../ops/release-validation/check.py) | Slack `#rf-alerts` (verdict ping) + GH Actions logs |
 
 ## Why no backend dashboard
 
@@ -129,7 +129,8 @@ read-only and run on-demand).
 Backend health visibility is delivered instead by:
 
 1. **The daily digest** — summarizes yesterday vs last week (errors,
-   log volume, mongo-backup status) so you see the trend in `#alerts`
+   log volume, mongo-backup status), plus last night's DB show window
+   (CPU peak, WiredTiger, connections, Mongo restarts), in `#rf-alerts`
    every morning.
 2. **Ad-hoc Logs explorer** — for deep dives, open
    [PostHog → Logs](https://us.posthog.com/logs) with filters.

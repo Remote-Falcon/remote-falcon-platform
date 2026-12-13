@@ -5,10 +5,9 @@ Uses the DO REST API directly. Auth via DIGITALOCEAN_ACCESS_TOKEN env var
 (same token doctl uses). Idempotent: GET existing, diff against the YAML,
 POST/PUT to converge. Use --apply to mutate; default is dry-run.
 
-Discord routing: the URL named by `discord_webhook_env:` in alerts.yml is
-appended with `/slack` and passed as the slack URL. Discord exposes a
-Slack-compatible endpoint at that path, so DO's slack-format payload
-lands as a Discord message without any relay.
+Slack routing: the URL named by `webhook_env:` in alerts.yml (default
+SLACK_ALERTS_WEBHOOK) is a Slack incoming webhook for #rf-alerts. DO's
+slack destinations POST to it directly.
 
 Source env from ops/.env.dev before running:
     set -a; source ops/.env.dev; set +a
@@ -83,6 +82,30 @@ def update_alert(token: str, uuid: str, payload: dict) -> dict:
     return resp.get("policy", resp)
 
 
+def _find_id_by_name(items: list[dict], name: str, kind: str) -> str:
+    matches = [i["id"] for i in items if i.get("name") == name]
+    if len(matches) != 1:
+        sys.exit(f"ERROR: expected exactly one {kind} named {name!r}, found {len(matches)}.")
+    return matches[0]
+
+
+def resolve_ids(config: dict, token: str, request=None) -> dict:
+    """Fill `doks_node_tag` and `database_id` from `cluster_name` and
+    `database_name` via the DO API. alerts.yml carries names only (public
+    repo); explicit `doks_node_tag` / `database_id` keys still win, for
+    testing against another account."""
+    request = request or _request
+    out = dict(config)
+    if not out.get("doks_node_tag") and out.get("cluster_name"):
+        body = request("GET", f"{DO_API}/kubernetes/clusters?per_page=200", token=token) or {}
+        cid = _find_id_by_name(body.get("kubernetes_clusters", []), out["cluster_name"], "DOKS cluster")
+        out["doks_node_tag"] = f"k8s:{cid}"
+    if not out.get("database_id") and out.get("database_name"):
+        body = request("GET", f"{DO_API}/databases?per_page=200", token=token) or {}
+        out["database_id"] = _find_id_by_name(body.get("databases", []), out["database_name"], "database cluster")
+    return out
+
+
 def _target(alert: dict, config: dict) -> tuple[list[str], list[str]]:
     """Resolve an alert's `target:` to (tags, entities).
 
@@ -111,7 +134,7 @@ def _yaml_to_payload(alert: dict, slack_url: str, config: dict) -> dict:
     return {
         "alerts": {
             "email": [],
-            "slack": [{"channel": "alerts", "url": slack_url}],
+            "slack": [{"channel": "rf-alerts", "url": slack_url}],
         },
         "compare": alert["compare"],
         "description": alert["description"],
@@ -149,7 +172,7 @@ def main() -> int:
     args = parser.parse_args()
 
     config = yaml.safe_load(args.alerts_file.read_text())
-    webhook_env = config.get("discord_webhook_env", "DISCORD_ALERTS_WEBHOOK")
+    webhook_env = config.get("webhook_env", "SLACK_ALERTS_WEBHOOK")
 
     token = os.environ.get("DIGITALOCEAN_ACCESS_TOKEN")
     if not token:
@@ -159,9 +182,11 @@ def main() -> int:
     if not webhook_url:
         sys.exit(f"ERROR: {webhook_env} env var missing.")
 
-    # /slack suffix turns the Discord webhook into a Slack-format endpoint
-    # that DO Monitoring's slack destinations can POST to.
-    slack_url = webhook_url.rstrip("/") + "/slack"
+    # Slack incoming webhook (#rf-alerts). DO Monitoring's slack
+    # destinations POST Slack-format payloads to it directly.
+    slack_url = webhook_url
+
+    config = resolve_ids(config, token)
 
     mode = "APPLY" if args.apply else "DRY-RUN"
     print(f"=== DO Monitoring reconcile ({mode}) ===")

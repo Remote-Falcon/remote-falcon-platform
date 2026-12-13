@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 
-import { visibleEnabledPsas } from '../psaQuickPlay.helpers';
+import { pendingPsaName, visibleEnabledPsas } from '../psaQuickPlay.helpers';
 
 // visibleEnabledPsas decides which PSAs the dashboard quick-play card shows.
 // It must drop disabled / nameless PSAs (a disabled PSA no-ops the override)
@@ -44,5 +44,27 @@ describe('visibleEnabledPsas', () => {
     const snapshot = [...input];
     visibleEnabledPsas(input);
     expect(input).toEqual(snapshot);
+  });
+});
+
+// #212: setNextPsaOverride clears nextPsaOverride in the same call that queues
+// the PSA, so the next poll returned null and the pending chip and its Cancel
+// vanished before the PSA played. The server's pendingPsaOverride reads the
+// queued row instead.
+describe('pendingPsaName', () => {
+  it('uses pendingPsaOverride when the poll has cleared nextPsaOverride', () => {
+    expect(pendingPsaName({ pendingPsaOverride: 'Donation PSA', nextPsaOverride: null })).toBe('Donation PSA');
+  });
+
+  it('is empty once the queued PSA has played or been cancelled', () => {
+    expect(pendingPsaName({ pendingPsaOverride: null, nextPsaOverride: null })).toBe('');
+  });
+
+  it('falls back to nextPsaOverride for a show payload without the new field', () => {
+    expect(pendingPsaName({ nextPsaOverride: 'Donation PSA' })).toBe('Donation PSA');
+  });
+
+  it('handles a missing show', () => {
+    expect(pendingPsaName(null)).toBe('');
   });
 });

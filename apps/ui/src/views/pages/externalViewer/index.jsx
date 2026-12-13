@@ -33,6 +33,7 @@ import LocationRecoveryControl from './LocationRecoveryControl';
 import ReconnectingNotice from './ReconnectingNotice';
 import { markViewerPageStatsRecorded, viewerPageStatsAlreadyRecorded } from './helpers/viewerPageStatsOnce';
 import { LocationPermission, acquireViewerLocation, clientClassFromUserAgent } from './helpers/locationPermission';
+import { runExclusive, settleWithin } from './helpers/runExclusive';
 import {
   defaultProcessingInstructions,
   injectInlineRetryLocationToken,
@@ -322,55 +323,52 @@ const ExternalViewerPage = () => {
         sequence: sequenceDisplayName != null ? sequenceDisplayName : sequenceName,
         show_name: show?.showName
       });
-      if (requestInFlightRef.current) {
-        return;
-      }
-      requestInFlightRef.current = true;
-      // PRD-019 — use the coordinates this call resolves with. Reading
-      // `viewerLatitude` state back here is what sent 0.0/0.0 on the first tap.
-      // Fall back to the last good fix so a viewer who granted on load but hits
-      // a transient POSITION_UNAVAILABLE at tap time isn't rejected outright.
-      let coords = viewerCoordsRef.current;
-      try {
+      // One request at a time, held until the server answers (runExclusive).
+      await runExclusive(requestInFlightRef, async () => {
+        // PRD-019 — use the coordinates this call resolves with. Reading
+        // `viewerLatitude` state back here is what sent 0.0/0.0 on the first tap.
+        // Fall back to the last good fix so a viewer who granted on load but hits
+        // a transient POSITION_UNAVAILABLE at tap time isn't rejected outright.
+        let coords = viewerCoordsRef.current;
         if (show?.preferences?.enableGeolocation) {
           coords = (await setViewerLocation('request')) ?? viewerCoordsRef.current;
         }
-      } finally {
-        requestInFlightRef.current = false;
-      }
-      if (show?.preferences?.locationCheckMethod === LocationCheckMethod.CODE) {
-        if (parseInt(enteredLocationCode, 10) !== parseInt(show?.preferences?.locationCode, 10)) {
-          const invalidCodeResponse = {
-            error: {
-              graphQLErrors: [
-                {
-                  extensions: {
-                    message: 'INVALID_CODE'
+        if (show?.preferences?.locationCheckMethod === LocationCheckMethod.CODE) {
+          if (parseInt(enteredLocationCode, 10) !== parseInt(show?.preferences?.locationCode, 10)) {
+            const invalidCodeResponse = {
+              error: {
+                graphQLErrors: [
+                  {
+                    extensions: {
+                      message: 'INVALID_CODE'
+                    }
                   }
-                }
-              ]
+                ]
+              }
+            };
+            showViewerMessage(invalidCodeResponse);
+            setEnteredLocationCode(null);
+            return;
+          }
+        }
+        await settleWithin(
+          addSequenceToQueueService(
+            addSequenceToQueueMutation,
+            getSubdomain(),
+            sequenceName,
+            coords?.latitude ?? 0.0,
+            coords?.longitude ?? 0.0,
+            show?.preferences?.analyticsBetaOptIn ? getViewerId() : null,
+            // PRD-019 — lets the server split a permission-caused rejection from a
+            // genuinely-out-of-range one. Sent on every attempt, not just failures,
+            // because the server doesn't know it will reject until the rule runs.
+            locationPermissionRef.current,
+            (response) => {
+              showViewerMessage(response);
             }
-          };
-          showViewerMessage(invalidCodeResponse);
-          setEnteredLocationCode(null);
-          return;
-        }
-      }
-      addSequenceToQueueService(
-        addSequenceToQueueMutation,
-        getSubdomain(),
-        sequenceName,
-        coords?.latitude ?? 0.0,
-        coords?.longitude ?? 0.0,
-        show?.preferences?.analyticsBetaOptIn ? getViewerId() : null,
-        // PRD-019 — lets the server split a permission-caused rejection from a
-        // genuinely-out-of-range one. Sent on every attempt, not just failures,
-        // because the server doesn't know it will reject until the rule runs.
-        locationPermissionRef.current,
-        (response) => {
-          showViewerMessage(response);
-        }
-      );
+          )
+        );
+      });
     },
     [
       show?.preferences?.enableGeolocation,
@@ -395,58 +393,55 @@ const ExternalViewerPage = () => {
         sequence: sequenceDisplayName != null ? sequenceDisplayName : sequenceName,
         show_name: show?.showName
       });
-      if (requestInFlightRef.current) {
-        return;
-      }
-      requestInFlightRef.current = true;
-      // PRD-019 — use the coordinates this call resolves with. Reading
-      // `viewerLatitude` state back here is what sent 0.0/0.0 on the first tap.
-      // Fall back to the last good fix so a viewer who granted on load but hits
-      // a transient POSITION_UNAVAILABLE at tap time isn't rejected outright.
-      let coords = viewerCoordsRef.current;
-      try {
+      // One request at a time, held until the server answers (runExclusive).
+      await runExclusive(requestInFlightRef, async () => {
+        // PRD-019 — use the coordinates this call resolves with. Reading
+        // `viewerLatitude` state back here is what sent 0.0/0.0 on the first tap.
+        // Fall back to the last good fix so a viewer who granted on load but hits
+        // a transient POSITION_UNAVAILABLE at tap time isn't rejected outright.
+        let coords = viewerCoordsRef.current;
         if (show?.preferences?.enableGeolocation) {
           coords = (await setViewerLocation('request')) ?? viewerCoordsRef.current;
         }
-      } finally {
-        requestInFlightRef.current = false;
-      }
-      if (show?.preferences?.locationCheckMethod === LocationCheckMethod.CODE) {
-        if (parseInt(enteredLocationCode, 10) !== parseInt(show?.preferences?.locationCode, 10)) {
-          const invalidCodeResponse = {
-            error: {
-              graphQLErrors: [
-                {
-                  extensions: {
-                    message: 'INVALID_CODE'
+        if (show?.preferences?.locationCheckMethod === LocationCheckMethod.CODE) {
+          if (parseInt(enteredLocationCode, 10) !== parseInt(show?.preferences?.locationCode, 10)) {
+            const invalidCodeResponse = {
+              error: {
+                graphQLErrors: [
+                  {
+                    extensions: {
+                      message: 'INVALID_CODE'
+                    }
                   }
-                }
-              ]
-            }
-          };
-          showViewerMessage(invalidCodeResponse);
-          setEnteredLocationCode(null);
-          return;
-        }
-      }
-      voteForSequenceService(
-        voteForSequenceMutation,
-        getSubdomain(),
-        sequenceName,
-        coords?.latitude ?? 0.0,
-        coords?.longitude ?? 0.0,
-        show?.preferences?.analyticsBetaOptIn ? getViewerId() : null,
-        (response) => {
-          showViewerMessage(response);
-          if (response?.success) {
-            // #162 — optimistic decrement for snappy feedback, then reconcile
-            // with the server (covers the gap rollover, other tabs/devices on
-            // the same IP, and the exact authoritative count).
-            setVotesRemaining((prev) => (prev != null ? Math.max(0, prev - 1) : prev));
-            refreshVotesRemaining(show?.preferences?.analyticsBetaOptIn);
+                ]
+              }
+            };
+            showViewerMessage(invalidCodeResponse);
+            setEnteredLocationCode(null);
+            return;
           }
         }
-      );
+        await settleWithin(
+          voteForSequenceService(
+            voteForSequenceMutation,
+            getSubdomain(),
+            sequenceName,
+            coords?.latitude ?? 0.0,
+            coords?.longitude ?? 0.0,
+            show?.preferences?.analyticsBetaOptIn ? getViewerId() : null,
+            (response) => {
+              showViewerMessage(response);
+              if (response?.success) {
+                // #162 — optimistic decrement for snappy feedback, then reconcile
+                // with the server (covers the gap rollover, other tabs/devices on
+                // the same IP, and the exact authoritative count).
+                setVotesRemaining((prev) => (prev != null ? Math.max(0, prev - 1) : prev));
+                refreshVotesRemaining(show?.preferences?.analyticsBetaOptIn);
+              }
+            }
+          )
+        );
+      });
     },
     [
       show?.preferences?.enableGeolocation,

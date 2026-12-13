@@ -1,7 +1,6 @@
 # mongo-metrics
 
-Prometheus metrics for the DO Managed Mongo cluster `remote-falcon-mongo`
-(`17b9ed48-501c-491d-94da-0892d942c368`), scraped by the
+Prometheus metrics for the DO Managed Mongo cluster `remote-falcon-mongo`, scraped by the
 kube-prometheus-stack that already runs in the `monitoring` namespace.
 Season Capacity Plan 2026, Appendix D, P1-6. On 2026-10-12 nobody could
 see connection counts or queued operations on the DB while it saturated.
@@ -13,7 +12,7 @@ DO documents a Prometheus endpoint on port 9273 for managed databases
 from `GET /v2/databases/metrics/credentials`). **MongoDB doesn't have it.**
 Verified 2026-10-13:
 
-- `GET /v2/databases/17b9ed48-...` returns no `metrics_endpoints` field
+- `GET /v2/databases/{uuid}` returns no `metrics_endpoints` field
   for this cluster.
 - DO's "Monitor MongoDB" page only covers the console graphs (CPU, load,
   memory, disk). The 9273 scrape procedure is documented for PostgreSQL,

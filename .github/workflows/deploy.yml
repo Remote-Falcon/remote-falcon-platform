@@ -107,7 +107,7 @@ permissions:
   packages: write
 
 env:
-  CLUSTER_ID: 4f1406fe-1179-4a9c-9d2e-835c3da34984
+  CLUSTER_NAME: remote-falcon
   REGISTRY: ghcr.io
   NAMESPACE: remote-falcon
   # Run JS-based actions (setup-node, setup-java, upload-artifact,
@@ -544,7 +544,7 @@ jobs:
 
       - name: Save kubeconfig
         if: ${{ inputs.dry_run != true }}
-        run: doctl kubernetes cluster kubeconfig save --expiry-seconds 600 ${{ env.CLUSTER_ID }}
+        run: doctl kubernetes cluster kubeconfig save --expiry-seconds 600 ${{ env.CLUSTER_NAME }}
 
       # Client-side apply deletes any field that is in the last-applied
       # annotation but no longer in the manifest. The HPA-managed manifests
@@ -664,12 +664,12 @@ jobs:
           token: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
 
       - name: Save kubeconfig
-        run: doctl kubernetes cluster kubeconfig save --expiry-seconds 1200 ${{ env.CLUSTER_ID }}
+        run: doctl kubernetes cluster kubeconfig save --expiry-seconds 1200 ${{ env.CLUSTER_NAME }}
 
       - name: Watch error rate and roll back regressions
         env:
           POSTHOG_API_KEY: ${{ secrets.POSTHOG_API_KEY }}
-          DISCORD_ALERTS_WEBHOOK: ${{ secrets.DISCORD_ALERTS_WEBHOOK }}
+          SLACK_ALERTS_WEBHOOK: ${{ secrets.SLACK_ALERTS_WEBHOOK }}
           NS: ${{ env.NAMESPACE }}
           SERVICES: ${{ needs.detect.outputs.services }}
         run: |

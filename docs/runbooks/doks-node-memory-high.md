@@ -1,7 +1,7 @@
 # Runbook: doks-node-memory-high (DO Monitoring)
 
 **Alert source:** DO Monitoring `rf-doks-node-memory-high` ([source](../../ops/do-monitoring/alerts.yml))
-**Fires on:** any DOKS worker droplet (tagged `k8s:4f1406fe-1179-4a9c-9d2e-835c3da34984`) memory > 90% for 10min
+**Fires on:** any DOKS worker droplet (tagged `k8s:<cluster-id>`; `doctl kubernetes cluster get remote-falcon` gives the ID) memory > 90% for 10min
 **Severity:** **P1** (OOMKill imminent — pods will be force-killed if not addressed)
 
 Higher severity than CPU because the kubelet starts evicting pods at

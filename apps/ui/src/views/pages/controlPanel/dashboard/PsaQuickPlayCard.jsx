@@ -13,7 +13,7 @@ import { useDispatch, useSelector } from '../../../../store';
 import { setShow } from '../../../../store/slices/show';
 import MainCard from '../../../../ui-component/cards/MainCard';
 import { pluginStatus } from './heartbeat';
-import { visibleEnabledPsas } from './psaQuickPlay.helpers';
+import { pendingPsaName, visibleEnabledPsas } from './psaQuickPlay.helpers';
 import { SET_NEXT_PSA_OVERRIDE } from '../../../../utils/graphql/controlPanel/mutations';
 import { GET_SHOW_DASHBOARD_POLL } from '../../../../utils/graphql/controlPanel/queries';
 import { showAlert } from '../../globalPageHelpers';
@@ -36,7 +36,8 @@ const PsaQuickPlayCard = () => {
   const [setNextPsaOverrideMutation] = useMutation(SET_NEXT_PSA_OVERRIDE);
   const [refetchShowQuery] = useLazyQuery(GET_SHOW_DASHBOARD_POLL, { fetchPolicy: 'network-only' });
 
-  const pendingOverride = show?.nextPsaOverride || '';
+  // The queued override row, not nextPsaOverride (cleared on queue, #212).
+  const pendingOverride = pendingPsaName(show);
 
   // Server-computed plugin state, same as HealthRow's Connected/Offline pill.
   const { isConnected, hasEverConnected } = pluginStatus(liveStats);
@@ -44,9 +45,9 @@ const PsaQuickPlayCard = () => {
   // Only enabled PSAs are playable, sorted by order — see visibleEnabledPsas.
   const psas = useMemo(() => visibleEnabledPsas(show?.psaSequences), [show?.psaSequences]);
 
-  // Poll for the override clearing while one is pending. FPP consumes it at the
-  // next sequence boundary and PluginService persists nextPsaOverride=null;
-  // we just surface that. Merge (don't replace) so GET_SHOW_DASHBOARD_POLL's
+  // Poll for the override clearing while one is pending. It clears when FPP
+  // takes the queued PSA at the next sequence boundary (or on Cancel); the
+  // server's pendingPsaOverride reflects that. Merge (don't replace) so GET_SHOW_DASHBOARD_POLL's
   // omitted fields (e.g. timezone, pages) don't blank out other surfaces. Mirrors
   // SpecialRoles' poll. The ref guards onCompleted from closing over a stale show.
   const showRef = useRef(show);
@@ -68,22 +69,20 @@ const PsaQuickPlayCard = () => {
   }, [pendingOverride, refetchShowQuery, dispatch]);
 
   const playNext = (name) => {
-    const prev = show?.nextPsaOverride || null;
-    dispatch(setShow({ ...show, nextPsaOverride: name }));
+    dispatch(setShow({ ...show, pendingPsaOverride: name }));
     setNextPsaOverrideService(name, setNextPsaOverrideMutation, (response) => {
       if (!response?.success) {
-        dispatch(setShow({ ...show, nextPsaOverride: prev }));
+        dispatch(setShow({ ...show }));
       }
       showAlert(dispatch, response?.toast);
     });
   };
 
   const clearOverride = () => {
-    const prev = show?.nextPsaOverride || null;
-    dispatch(setShow({ ...show, nextPsaOverride: null }));
+    dispatch(setShow({ ...show, nextPsaOverride: null, pendingPsaOverride: null }));
     setNextPsaOverrideService(null, setNextPsaOverrideMutation, (response) => {
       if (!response?.success) {
-        dispatch(setShow({ ...show, nextPsaOverride: prev }));
+        dispatch(setShow({ ...show }));
       }
       showAlert(dispatch, response?.toast);
     });

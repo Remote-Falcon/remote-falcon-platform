@@ -167,9 +167,10 @@ export const UPDATE_PSA_SEQUENCES = gql`
 // posts straight to this so it stays snappy on a phone.
 //
 // SET_NEXT_PSA_OVERRIDE (Q7) — operator pick of the next PSA to play.
-// The override fires at the next sequence boundary and is single-shot
-// (the backend clears Show.nextPsaOverride after firing in PR-2). Pass
-// `null` (or omit the variable) to clear a pending override.
+// The PSA is queued at once and plays at the next sequence boundary; the
+// backend clears Show.nextPsaOverride when it queues it, so read pending
+// state from Show.pendingPsaOverride (#212). Pass `null` (or omit the
+// variable) to cancel a pending override.
 //
 // SET_REQUEST_LEADER_SEQUENCE / SET_VOTE_LEADER_SEQUENCE (Q6) — leader
 // dropdowns on the Special Roles tab. Pass `null` to clear.

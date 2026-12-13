@@ -20,7 +20,8 @@ const GuestGuard = ({ children }) => {
 
   useEffect(() => {
     if (isExternalViewer()) {
-      navigate('/remote-falcon', { replace: true });
+      // Keep search + hash so utm_source survives (#189), as in ViewerGuard.
+      navigate({ pathname: '/remote-falcon', search: location.search, hash: location.hash }, { replace: true });
       return;
     }
     const swapCP = import.meta.env.VITE_SWAP_CP === 'true';

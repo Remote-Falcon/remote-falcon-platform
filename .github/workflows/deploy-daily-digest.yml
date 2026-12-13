@@ -1,7 +1,7 @@
 name: Deploy posthog-daily-digest
 
 # Deploys the cluster-resident CronJob that posts a daily health digest
-# to Discord. Triggers on push to main when ops/k8s/posthog-daily-digest/**
+# to Slack #rf-alerts. Triggers on push to main when ops/k8s/posthog-daily-digest/**
 # changes, or via workflow_dispatch.
 #
 # Mirrors deploy-mongo-backup-watchdog.yml in shape.
@@ -11,11 +11,17 @@ on:
     branches: [main]
     paths:
       - 'ops/k8s/posthog-daily-digest/**'
+      - 'ops/season/gate.py'
+      - 'ops/season/digest_db.py'
+      - 'ops/season/test_*.py'
       - '.github/workflows/deploy-daily-digest.yml'
   pull_request:
     branches: [main]
     paths:
       - 'ops/k8s/posthog-daily-digest/**'
+      - 'ops/season/gate.py'
+      - 'ops/season/digest_db.py'
+      - 'ops/season/test_*.py'
       - '.github/workflows/deploy-daily-digest.yml'
   workflow_dispatch:
     inputs:
@@ -29,7 +35,7 @@ permissions:
   contents: read
 
 env:
-  CLUSTER_ID: 4f1406fe-1179-4a9c-9d2e-835c3da34984
+  CLUSTER_NAME: remote-falcon
   NAMESPACE: remote-falcon
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
@@ -39,13 +45,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Test DB section (gate.py + digest_db.py)
+        run: python3 -m unittest ops/season/test_gate.py ops/season/test_digest_db.py
+
       - name: Install doctl
         uses: digitalocean/action-doctl@v2
         with:
           token: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
 
       - name: Save kubeconfig
-        run: doctl kubernetes cluster kubeconfig save --expiry-seconds 600 ${{ env.CLUSTER_ID }}
+        run: doctl kubernetes cluster kubeconfig save --expiry-seconds 600 ${{ env.CLUSTER_NAME }}
 
       - name: Validate manifest (dry-run, always)
         run: kubectl apply --dry-run=client -f ops/k8s/posthog-daily-digest/cronjob.yml
@@ -65,20 +74,46 @@ jobs:
             --from-literal=POSTHOG_API_KEY="$POSTHOG_KEY" \
             --dry-run=client -o yaml | kubectl apply -f -
 
-      - name: Create/update discord-alerts-webhook Secret
+      - name: Create/update alerts-webhook Secret
         # Idempotent: also created by deploy-mongo-backup-watchdog.yml. Whichever
         # workflow runs first wins; subsequent runs reconcile to the same value.
         if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.dry_run != true) }}
         env:
-          WEBHOOK: ${{ secrets.DISCORD_ALERTS_WEBHOOK }}
+          WEBHOOK: ${{ secrets.SLACK_ALERTS_WEBHOOK }}
         run: |
           if [ -z "$WEBHOOK" ]; then
-            echo "::error::DISCORD_ALERTS_WEBHOOK repo secret is not set."
+            echo "::error::SLACK_ALERTS_WEBHOOK repo secret is not set."
             exit 1
           fi
-          kubectl create secret generic discord-alerts-webhook \
+          kubectl create secret generic alerts-webhook \
             --namespace="${{ env.NAMESPACE }}" \
             --from-literal=WEBHOOK="$WEBHOOK" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Create/update do-monitoring-token Secret
+        # Optional: DO token scoped to monitoring:read + database:read, for the
+        # digest's Database section (DB CPU). Without it the CPU line is n/a
+        # with a note; a missing token alone does not turn the digest amber.
+        if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.dry_run != true) }}
+        env:
+          DO_MON_TOKEN: ${{ secrets.DO_MONITORING_READ_TOKEN }}
+        run: |
+          if [ -z "$DO_MON_TOKEN" ]; then
+            echo "::warning::DO_MONITORING_READ_TOKEN repo secret is not set; the digest's DB CPU line will be skipped."
+            exit 0
+          fi
+          kubectl create secret generic do-monitoring-token \
+            --namespace="${{ env.NAMESPACE }}" \
+            --from-literal=TOKEN="$DO_MON_TOKEN" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Create/update season-gate ConfigMap
+        if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.dry_run != true) }}
+        run: |
+          kubectl create configmap season-gate \
+            --namespace="${{ env.NAMESPACE }}" \
+            --from-file=ops/season/gate.py \
+            --from-file=ops/season/digest_db.py \
             --dry-run=client -o yaml | kubectl apply -f -
 
       - name: Apply CronJob

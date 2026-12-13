@@ -35,6 +35,10 @@ type Show {
     requestLeaderSequence: String
     voteLeaderSequence: String
     nextPsaOverride: String
+    # #212 — derived via @SchemaMapping: the owner's "Play next" PSA that is
+    # queued but hasn't played. Use this, not nextPsaOverride (cleared when
+    # the PSA is queued), for the pending chip and its Cancel.
+    pendingPsaOverride: String
 
     showNotifications: [ShowNotification]
 

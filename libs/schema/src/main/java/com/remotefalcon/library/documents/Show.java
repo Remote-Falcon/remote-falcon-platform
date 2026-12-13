@@ -56,6 +56,13 @@ public class Show {
     private Stat stats;
     private List<Request> requests;
     private List<Vote> votes;
+    // Voter IPs whose vote already won this round. Picking a winner removes its
+    // vote entry (and the IPs on it), so without this those viewers could vote
+    // again before the song changes. plugins-api adds them when it picks the
+    // winner and clears the list at the song change, alongside every entry's
+    // viewersVoted. The viewer's one-vote-per-round check reads both.
+    @JsonIgnore
+    private List<String> pickedVoters;
     private List<ActiveViewer> activeViewers;
     // PRD A1 — viewer session history. Maintained by the viewer service on
     // every page-stat / active-viewer write via 5-min dwell-window upsert.

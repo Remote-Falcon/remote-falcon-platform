@@ -455,6 +455,85 @@ class PluginControllerIntegrationTest {
   }
 
   @Test
+  @Order(14)
+  @DisplayName("E2E: updateViewerControl Y - Restarts the PSA cadence counter")
+  void testUpdateViewerControl_Enable_ResetsSequencesPlayed() {
+    // The counter ticks on every play FPP reports, viewer control on or off.
+    // Left stale, a show going live through the plugin's "Turn Viewer Control
+    // On" command fires a managed PSA right after its first sequence.
+    Show show = showRepository.findByShowToken(TEST_SHOW_TOKEN).orElseThrow();
+    show.getPreferences().setViewerControlEnabled(false);
+    show.getPreferences().setSequencesPlayed(8);
+    showRepository.update(show);
+
+    given()
+        .header("showtoken", TEST_SHOW_TOKEN)
+        .contentType(ContentType.JSON)
+        .body(ViewerControlRequest.builder().viewerControlEnabled("Y").build())
+        .when()
+        .post("/updateViewerControl")
+        .then()
+        .statusCode(200)
+        .body("viewerControlEnabled", equalTo(true));
+
+    Show updatedShow = showRepository.findByShowToken(TEST_SHOW_TOKEN).orElseThrow();
+    assertTrue(updatedShow.getPreferences().getViewerControlEnabled());
+    assertEquals(0, updatedShow.getPreferences().getSequencesPlayed());
+  }
+
+  @Test
+  @Order(14)
+  @DisplayName("E2E: updateViewerControl Y while already on - Keeps the PSA cadence counter")
+  void testUpdateViewerControl_EnableWhileOn_KeepsSequencesPlayed() {
+    // An FPP schedule or looping playlist can re-send "On" every loop. If that
+    // zeroed the counter it might never reach psaFrequency, and managed PSAs
+    // would stop for the night.
+    Show show = showRepository.findByShowToken(TEST_SHOW_TOKEN).orElseThrow();
+    show.getPreferences().setViewerControlEnabled(true);
+    show.getPreferences().setSequencesPlayed(8);
+    showRepository.update(show);
+
+    given()
+        .header("showtoken", TEST_SHOW_TOKEN)
+        .contentType(ContentType.JSON)
+        .body(ViewerControlRequest.builder().viewerControlEnabled("Y").build())
+        .when()
+        .post("/updateViewerControl")
+        .then()
+        .statusCode(200)
+        .body("viewerControlEnabled", equalTo(true));
+
+    Show updatedShow = showRepository.findByShowToken(TEST_SHOW_TOKEN).orElseThrow();
+    assertEquals(8, updatedShow.getPreferences().getSequencesPlayed());
+  }
+
+  @Test
+  @Order(14)
+  @DisplayName("E2E: updateViewerControl N while on - Restarts the PSA cadence counter")
+  void testUpdateViewerControl_Disable_ResetsSequencesPlayed() {
+    // Same as toggleViewerControl and the control panel: any real change of
+    // viewer control state starts the count over.
+    Show show = showRepository.findByShowToken(TEST_SHOW_TOKEN).orElseThrow();
+    show.getPreferences().setViewerControlEnabled(true);
+    show.getPreferences().setSequencesPlayed(8);
+    showRepository.update(show);
+
+    given()
+        .header("showtoken", TEST_SHOW_TOKEN)
+        .contentType(ContentType.JSON)
+        .body(ViewerControlRequest.builder().viewerControlEnabled("N").build())
+        .when()
+        .post("/updateViewerControl")
+        .then()
+        .statusCode(200)
+        .body("viewerControlEnabled", equalTo(false));
+
+    Show updatedShow = showRepository.findByShowToken(TEST_SHOW_TOKEN).orElseThrow();
+    assertFalse(updatedShow.getPreferences().getViewerControlEnabled());
+    assertEquals(0, updatedShow.getPreferences().getSequencesPlayed());
+  }
+
+  @Test
   @Order(15)
   @DisplayName("E2E: updateManagedPsa - Sets managed PSA from Y/N")
   void testUpdateManagedPsa_Success() {

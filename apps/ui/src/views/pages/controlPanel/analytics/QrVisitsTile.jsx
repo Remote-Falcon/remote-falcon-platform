@@ -1,4 +1,5 @@
-import { Link, Typography } from '@mui/material';
+import { IconButton, Link, Tooltip, Typography } from '@mui/material';
+import { IconInfoCircle } from '@tabler/icons-react';
 import PropTypes from 'prop-types';
 import { Link as RouterLink } from 'react-router-dom';
 
@@ -9,7 +10,8 @@ import StatTile from '../../../../ui-component/StatTile';
 // dashboardStats.qrVisits for the selected range; `unique` is distinct viewers
 // across the whole range (anonymous viewerId, falling back to IP).
 //
-// Zero state doubles as setup help: nothing was recorded before this shipped,
+// Zero state carries the setup help in an info tooltip (kept off the card so
+// the hero row stays one line tall): nothing was recorded before this shipped,
 // and untagged QR codes can't be told apart from any other visit.
 const QrVisitsTile = ({ visits, delta }) => {
   const unique = visits?.unique || 0;
@@ -18,18 +20,27 @@ const QrVisitsTile = ({ visits, delta }) => {
   if (total === 0) {
     return (
       <StatTile
-        label="Visits from your QR code"
+        label="QR Code Visits"
         value={0}
         accent="text.secondary"
         subtle
-        sub={
-          <span data-testid="qr-visits-empty">
-            Turn on &ldquo;Tag with print campaign&rdquo; on the{' '}
-            <Link component={RouterLink} to="/control-panel/qr-code">
-              QR Code page
-            </Link>{' '}
-            and reprint your sign. Counting starts from this release, so earlier scans aren&rsquo;t included.
-          </span>
+        icon={
+          <Tooltip
+            arrow
+            title={
+              <span data-testid="qr-visits-empty">
+                Turn on &ldquo;Tag with print campaign&rdquo; on the{' '}
+                <Link component={RouterLink} to="/control-panel/qr-code" color="inherit" underline="always">
+                  QR Code page
+                </Link>{' '}
+                and reprint your sign. Counting starts from this release, so earlier scans aren&rsquo;t included.
+              </span>
+            }
+          >
+            <IconButton size="small" aria-label="How QR code visits are counted" sx={{ color: 'inherit', mt: -0.5, mr: -0.5 }}>
+              <IconInfoCircle size={18} stroke={1.75} />
+            </IconButton>
+          </Tooltip>
         }
       />
     );
@@ -37,7 +48,7 @@ const QrVisitsTile = ({ visits, delta }) => {
 
   return (
     <StatTile
-      label="Visits from your QR code"
+      label="QR Code Visits"
       value={
         <>
           {unique}

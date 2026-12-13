@@ -111,6 +111,7 @@ export const SIGN_IN = gql`
       requestLeaderSequence
       voteLeaderSequence
       nextPsaOverride
+      pendingPsaOverride
       pages {
         name
         active
@@ -257,6 +258,7 @@ export const VERIFY_MFA = gql`
       requestLeaderSequence
       voteLeaderSequence
       nextPsaOverride
+      pendingPsaOverride
       pages {
         name
         active
@@ -406,6 +408,7 @@ export const GET_SHOW = gql`
       requestLeaderSequence
       voteLeaderSequence
       nextPsaOverride
+      pendingPsaOverride
       pages {
         name
         active
@@ -460,6 +463,7 @@ export const GET_SHOW_DASHBOARD_POLL = gql`
       requestLeaderSequence
       voteLeaderSequence
       nextPsaOverride
+      pendingPsaOverride
       preferences {
         viewerControlEnabled
         viewerPageViewOnly
@@ -851,6 +855,7 @@ export const GET_SHOW_BY_SHOW_NAME = gql`
       requestLeaderSequence
       voteLeaderSequence
       nextPsaOverride
+      pendingPsaOverride
       pages {
         name
         active
@@ -985,6 +990,7 @@ export const GET_SHOW_BY_EMAIL = gql`
       requestLeaderSequence
       voteLeaderSequence
       nextPsaOverride
+      pendingPsaOverride
       pages {
         name
         active

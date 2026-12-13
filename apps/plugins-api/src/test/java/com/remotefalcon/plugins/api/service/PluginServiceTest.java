@@ -531,6 +531,52 @@ class PluginServiceTest {
     assertTrue(psaVotePresent);
   }
 
+  @Test
+  void highestVotedPlaylist_unmanagedPSA_frequencyOne_psaFollowsEverySong() {
+    // FPP asks for the next winner while the current item is still playing.
+    // Sequence at psaFrequency=1 must be A -> PSA -> B -> PSA -> C, i.e. a PSA
+    // vote is queued even when the call is made while a PSA is playing.
+    baseShow.getPreferences().setPsaEnabled(true);
+    baseShow.getPreferences().setManagePsa(false);
+    baseShow.getPreferences().setPsaFrequency(1);
+    baseShow.getPreferences().setHideSequenceCount(0);
+    baseShow.getPreferences().setResetVotes(true);
+    baseShow.setStats(Stat.builder().votingWin(new ArrayList<>()).build());
+
+    Sequence a = Sequence.builder().name("A").index(1).build();
+    Sequence b = Sequence.builder().name("B").index(2).build();
+    Sequence psaSeq = Sequence.builder().name("PSA1").index(99).build();
+    baseShow.setSequences(new ArrayList<>(List.of(a, b, psaSeq)));
+    baseShow.setPsaSequences(new ArrayList<>(List.of(
+        PsaSequence.builder().name("PSA1").order(1).lastPlayed(LocalDateTime.now().minusHours(1)).build()
+    )));
+
+    // Round 1: something else is playing, A wins, a PSA vote is queued.
+    baseShow.setPlayingNow("Intro");
+    baseShow.setVotes(new ArrayList<>(List.of(
+        Vote.builder().sequence(a).votes(10).lastVoteTime(LocalDateTime.now()).ownerVoted(false).build()
+    )));
+    assertEquals("A", pluginService.highestVotedPlaylist().getWinningPlaylist());
+
+    // Round 2: A is playing, the queued PSA wins.
+    baseShow.setPlayingNow("A");
+    assertEquals("PSA1", pluginService.highestVotedPlaylist().getWinningPlaylist());
+
+    // Round 3: the PSA is playing and B wins. A PSA must still be queued to
+    // follow B (previously the "PSA playing now" guard skipped it).
+    baseShow.setPlayingNow("PSA1");
+    baseShow.getVotes().add(
+        Vote.builder().sequence(b).votes(5).lastVoteTime(LocalDateTime.now()).ownerVoted(false).build());
+    assertEquals("B", pluginService.highestVotedPlaylist().getWinningPlaylist());
+    boolean psaVotePresent = baseShow.getVotes().stream().anyMatch(v -> v.getSequence() != null
+        && "PSA1".equals(v.getSequence().getName()) && v.getVotes() != null && v.getVotes() >= 2000);
+    assertTrue(psaVotePresent);
+
+    // Round 4: B is playing, the PSA wins again.
+    baseShow.setPlayingNow("B");
+    assertEquals("PSA1", pluginService.highestVotedPlaylist().getWinningPlaylist());
+  }
+
   // ---------- PSA-v2 PR-2 — handleManagedPSA Q1/Q4/Q7 ----------
 
   /**

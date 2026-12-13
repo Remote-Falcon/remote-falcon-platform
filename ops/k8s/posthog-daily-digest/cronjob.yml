@@ -1,14 +1,20 @@
 ---
-# Daily Remote Falcon health digest, posted to Discord #alerts.
+# Daily Remote Falcon health digest, posted to Slack #rf-alerts.
 #
 # Runs daily at 14:00 UTC (~09:00 America/Chicago). Queries PostHog for
 # yesterday's metrics, compares to the same-day-of-week prior week, and
-# posts a Discord embed with the deltas. The CronJob lives in the
-# cluster (not GH Actions) so it shares the same Discord webhook Secret
+# posts a Slack message with the deltas. The CronJob lives in the
+# cluster (not GH Actions) so it shares the same Slack webhook Secret
 # as mongo-backup-watchdog and stays cheap to run.
 #
 # Why not a PostHog Subscription (the obvious alternative): subscriptions
 # require a paid PostHog plan (402 Payment Required on free tier).
+#
+# The Database section (show-night DB CPU, WiredTiger, connections, Mongo
+# restarts) comes from ops/season/digest_db.py + gate.py, mounted from the
+# season-gate ConfigMap. DB CPU needs the optional do-monitoring-token Secret
+# (DO token with monitoring:read + database:read); without it the section
+# still posts, with a note.
 #
 # Runbook: docs/runbooks/daily-digest.md
 # Deploy:  .github/workflows/deploy-daily-digest.yml
@@ -36,6 +42,11 @@ spec:
             app: posthog-daily-digest
         spec:
           restartPolicy: Never
+          volumes:
+            - name: season-gate
+              configMap:
+                name: season-gate
+                optional: true
           containers:
             - name: digest
               image: python:3.12-alpine
@@ -57,11 +68,23 @@ spec:
                     secretKeyRef:
                       name: posthog-api-key
                       key: POSTHOG_API_KEY
-                - name: DISCORD_WEBHOOK
+                - name: ALERTS_WEBHOOK
                   valueFrom:
                     secretKeyRef:
-                      name: discord-alerts-webhook
+                      name: alerts-webhook
                       key: WEBHOOK
+                - name: PROM_URL
+                  value: http://prometheus-kube-prometheus-prometheus.monitoring.svc:9090
+                - name: RF_GATE_DO_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: do-monitoring-token
+                      key: TOKEN
+                      optional: true
+              volumeMounts:
+                - name: season-gate
+                  mountPath: /opt/season
+                  readOnly: true
               command: ["/bin/sh", "-uec"]
               args:
                 - |
@@ -76,7 +99,7 @@ spec:
                   HOST = os.environ["POSTHOG_HOST"].rstrip("/")
                   PROJECT_ID = int(os.environ["POSTHOG_PROJECT_ID"])
                   API_KEY = os.environ["POSTHOG_API_KEY"]
-                  WEBHOOK = os.environ["DISCORD_WEBHOOK"]
+                  WEBHOOK = os.environ["ALERTS_WEBHOOK"]
 
 
                   def ph_request(path, body):
@@ -135,13 +158,23 @@ spec:
                       return f"({sign}{pct:.0f}% vs last week)"
 
 
-                  def post_discord(title, color, fields):
+                  def post_slack(title, color, fields):
+                      # Slack incoming webhook, legacy attachment format: keeps the
+                      # green/amber/red color bar. Markdown-style
+                      # **bold** is converted to Slack mrkdwn *bold*.
+                      def md(v):
+                          return v.replace("**", "*")
                       payload = json.dumps({
-                          "embeds": [{
+                          "attachments": [{
+                              "fallback": title,
+                              "color": f"#{color:06x}",
                               "title": title,
-                              "color": color,
-                              "fields": fields,
-                              "footer": {"text": "rf-posthog-daily-digest"},
+                              "fields": [
+                                  {"title": fl["name"], "value": md(fl["value"]), "short": bool(fl.get("inline"))}
+                                  for fl in fields
+                              ],
+                              "footer": "rf-posthog-daily-digest",
+                              "mrkdwn_in": ["text", "fields"],
                           }]
                       }).encode()
                       req = urllib.request.Request(
@@ -155,7 +188,7 @@ spec:
                       try:
                           urllib.request.urlopen(req, timeout=10).read()
                       except Exception as e:
-                          print(f"WARN: Discord POST failed: {e}", file=sys.stderr)
+                          print(f"WARN: Slack POST failed: {e}", file=sys.stderr)
 
 
                   # Date ranges: yesterday (UTC midnight) + same day prior week.
@@ -219,14 +252,36 @@ spec:
                   y_ex = fe_y.get("$exception", 0)
                   lw_ex = fe_lw.get("$exception", 0)
 
+                  # 5. Database: last night's show window (ops/season/digest_db.py).
+                  # Never fails the digest: any problem becomes a note in the field.
+                  db_sev = "amber"
+                  try:
+                      sys.path.insert(0, "/opt/season")
+                      import digest_db
+                      mongo_unavailable = None
+                      try:
+                          mongo_unavailable = logs_count(
+                              (now - timedelta(hours=24)).isoformat(), now.isoformat(),
+                              search="MONGO_UNAVAILABLE",
+                          )
+                      except Exception as e:
+                          print(f"WARN: MONGO_UNAVAILABLE count failed: {e}", file=sys.stderr)
+                      db = digest_db.collect(now, os.environ["PROM_URL"])
+                      db_sev = digest_db.severity(db, mongo_unavailable)
+                      db_text = digest_db.format_field(db, mongo_unavailable)
+                  except Exception as e:
+                      print(f"WARN: DB section failed: {e!r}", file=sys.stderr)
+                      db_text = f"_DB section unavailable: {e}_"
+                  print(f"db severity={db_sev}")
+
                   # Color the embed based on whether anything looks bad.
                   backup_ok = y_backup >= 1
                   errors_up = lw_err > 0 and (y_err - lw_err) / lw_err > 0.5
                   exceptions_up = lw_ex > 0 and (y_ex - lw_ex) / lw_ex > 0.5
 
-                  if not backup_ok:
+                  if not backup_ok or db_sev == "red":
                       color = 15158332  # red
-                  elif errors_up or exceptions_up:
+                  elif errors_up or exceptions_up or db_sev == "amber":
                       color = 16753920  # amber
                   else:
                       color = 5763719  # green
@@ -252,9 +307,10 @@ spec:
                           ),
                           "inline": False,
                       },
+                      {"name": "Database", "value": db_text, "inline": False},
                   ]
 
-                  post_discord(
+                  post_slack(
                       f"Remote Falcon — Daily Health Digest ({yesterday_label})",
                       color,
                       fields,

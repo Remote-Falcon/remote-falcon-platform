@@ -62,7 +62,7 @@ and projects the full ~9x to Christmas.
 
 Other flags: `--floor-window 13:00-15:00`, `--prom-url http://localhost:9090`
 (port-forward instead of `kubectl exec`), `--no-prometheus` (CPU only),
-`--db-id`, `--do-engine`, `--evict-threshold`. `--help` lists them all.
+`--db-name` (default `remote-falcon-mongo`, looked up by name) or `--db-id` to skip the lookup, `--do-engine`, `--evict-threshold`. `--help` lists them all.
 
 ### Prerequisites
 
@@ -134,3 +134,12 @@ python3 -m unittest ops/season/test_gate.py
 1-minute data shaped to match the by-eye reading, not an API export. Note that
 exactly 15/26 projects 121.5%, which the script calls GP 8/32. The by-eye
 reading was +-2 points, so that edge is real.
+
+## Daily digest DB section: `digest_db.py`
+
+Runs `gate.py`'s show-window reading every morning inside the
+`posthog-daily-digest` CronJob (mounted from the `season-gate` ConfigMap) and
+renders the digest's **Database** field: peak/floor/X, WiredTiger, connections,
+Mongo restarts, `MONGO_UNAVAILABLE`. Amber above 50% peak CPU, red when an
+upsize-regardless trigger fires. Tests: `python3 -m unittest ops/season/test_digest_db.py`.
+Runbook: `docs/runbooks/daily-digest.md` section D.

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 
 import PropTypes from 'prop-types';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import useAuth from '../../hooks/useAuth';
 
@@ -15,10 +15,13 @@ import { isExternalViewer } from './helpers/helpers';
 const ViewerGuard = ({ children }) => {
   const { isLoggedIn } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
     if (isExternalViewer()) {
-      navigate('/remote-falcon', { replace: true });
+      // Keep search + hash: the page-view ping reads utm_source from the
+      // query string after this redirect (#189 QR print-campaign tag).
+      navigate({ pathname: '/remote-falcon', search: location.search, hash: location.hash }, { replace: true });
     }
   }, [isLoggedIn, navigate]);
 

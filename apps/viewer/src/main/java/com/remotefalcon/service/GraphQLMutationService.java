@@ -29,6 +29,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import lombok.extern.jbosslog.JBossLog;
 import org.apache.commons.collections.CollectionUtils;
+import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.time.LocalDate;
@@ -37,6 +38,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.Optional;
 
 @JBossLog
@@ -381,17 +383,27 @@ public class GraphQLMutationService {
         votingWindowStart = this.resolveVotingWindowStart(existingShow);
         votesInWindow = this.voteEventRepository.countVotesSince(existingShow.id, viewerId, clientIp, votingWindowStart);
       }
-      Decision decision = RuleChain.firstDenial(VOTE_RULES,
-          new EvaluationContext(existingShow, clientIp, viewerId, latitude, longitude, votesInWindow));
+      EvaluationContext ruleContext =
+          new EvaluationContext(existingShow, clientIp, viewerId, latitude, longitude, votesInWindow);
+      long readAt = System.nanoTime();
+      Decision decision = RuleChain.firstDenial(VOTE_RULES, ruleContext);
       if (decision.denied()) {
         throw new CustomGraphQLExceptionResolver(decision.reason());
       }
+      // AlreadyVotedRule decided on the copy read above. The write re-checks the
+      // same condition atomically against the stored show (guardIp), so a
+      // second vote that read before the first one landed can't count too.
+      String guardIp = voterGuardIp(ruleContext);
       Optional<Sequence> requestedSequence = existingShow.getSequences().stream()
           .filter(seq -> StringUtils.equalsIgnoreCase(seq.getName(), name))
           .findFirst();
       if (requestedSequence.isPresent()) {
         this.checkIfSequenceUnavailable(existingShow, requestedSequence.get());
-        this.saveSequenceVote(existingShow, requestedSequence.get(), clientIp, viewerId, false);
+        boolean applied = this.saveSequenceVote(existingShow, requestedSequence.get(), clientIp, viewerId, false, guardIp);
+        logVoteGuard(existingShow, requestedSequence.get().getName(), false, guardIp, applied, readAt);
+        if (!applied) {
+          throw new CustomGraphQLExceptionResolver(StatusResponse.ALREADY_VOTED.name());
+        }
         this.recordVoteEvent(existingShow, requestedSequence.get().getName(), clientIp, viewerId, latitude, longitude);
         this.persistVotingWindow(existingShow, votingWindowStart);
         try {
@@ -412,7 +424,11 @@ public class GraphQLMutationService {
           // capped member caps the group, since winning plays them all.
           this.checkIfGroupUnavailable(existingShow, votedSequenceGroup.get().getName(),
               existingShow.getSequences());
-          this.saveSequenceGroupVote(existingShow, votedSequenceGroup.get(), clientIp, viewerId);
+          boolean applied = this.saveSequenceGroupVote(existingShow, votedSequenceGroup.get(), clientIp, viewerId, guardIp);
+          logVoteGuard(existingShow, votedSequenceGroup.get().getName(), true, guardIp, applied, readAt);
+          if (!applied) {
+            throw new CustomGraphQLExceptionResolver(StatusResponse.ALREADY_VOTED.name());
+          }
           this.recordVoteEvent(existingShow, votedSequenceGroup.get().getName(), clientIp, viewerId, latitude, longitude);
           this.persistVotingWindow(existingShow, votingWindowStart);
           try {
@@ -734,10 +750,79 @@ public class GraphQLMutationService {
     }
   }
 
-  private void saveSequenceVote(Show show, Sequence votedSequence, String ipAddress, String viewerId, Boolean isGrouped) {
-    Optional<Vote> sequenceVotes = show.getVotes().stream()
+  /**
+   * The IP the vote write must check against the stored show ("one vote per
+   * viewer per round"), or null when the check doesn't apply: check-if-voted is
+   * off, or the IP is voting-exempt. Same inputs as AlreadyVotedRule.
+   */
+  private static String voterGuardIp(EvaluationContext ctx) {
+    // ctx.ip() is never empty here: voteForSequence rejects a request without one.
+    boolean guarded = BooleanUtils.isTrue(ctx.show().getPreferences().getCheckIfVoted()) && !ctx.votingExempt();
+    return guarded ? ctx.ip() : null;
+  }
+
+  // TEMPORARY diagnostic (remove once the duplicate-vote investigation closes).
+  // One line per guarded vote, no IPs. outcome=GUARD_REJECTED means the copy the
+  // rule read said "hasn't voted" but the stored show already listed the IP:
+  // either a concurrent vote from the same viewer, or a read that missed a
+  // stored voter (the unexplained repeats on a few shows).
+  private void logVoteGuard(Show show, String target, boolean group, String guardIp, boolean applied, long readAtNanos) {
+    if (guardIp == null) {
+      return;
+    }
+    List<Vote> votes = show.getVotes() == null ? List.of() : show.getVotes();
+    int targetVotersRead = votes.stream()
+        .filter(v -> group
+            ? v.getSequenceGroup() != null && StringUtils.equalsIgnoreCase(v.getSequenceGroup().getName(), target)
+            : v.getSequence() != null && StringUtils.equalsIgnoreCase(v.getSequence().getName(), target))
+        .mapToInt(v -> v.getViewersVoted() == null ? 0 : v.getViewersVoted().size())
+        .sum();
+    int votersRead = votes.stream().mapToInt(v -> v.getViewersVoted() == null ? 0 : v.getViewersVoted().size()).sum();
+    log.infof("VOTE_GUARD show=%s outcome=%s entriesRead=%d votersRead=%d targetVotersRead=%d readToWriteMs=%d",
+        show.getShowSubdomain(), applied ? "APPLIED" : "GUARD_REJECTED", votes.size(), votersRead, targetVotersRead,
+        (System.nanoTime() - readAtNanos) / 1_000_000);
+  }
+
+  // Bounded: each failed attempt means the entry appeared or disappeared
+  // between the two write shapes (a concurrent first vote, or the plugin
+  // removing a winner). Settling takes one or two rounds in practice.
+  private static final int VOTE_WRITE_ATTEMPTS = 4;
+
+  /**
+   * Writes one vote through the two conditional shapes (append to the existing
+   * entry, or push a new one), starting with the one the read copy suggests.
+   * Returns false when the guard rejected it: this IP already has a vote stored.
+   */
+  private boolean writeVote(String showSubdomain, boolean entryExists, BooleanSupplier append,
+                            BooleanSupplier push, String guardIp) {
+    boolean tryAppendFirst = entryExists;
+    for (int attempt = 0; attempt < VOTE_WRITE_ATTEMPTS; attempt++) {
+      boolean applied = tryAppendFirst ? append.getAsBoolean() : push.getAsBoolean();
+      if (applied) {
+        return true;
+      }
+      applied = tryAppendFirst ? push.getAsBoolean() : append.getAsBoolean();
+      if (applied) {
+        return true;
+      }
+      if (guardIp != null && this.showRepository.hasVotedThisRound(showSubdomain, guardIp)) {
+        return false;
+      }
+      tryAppendFirst = !tryAppendFirst;
+    }
+    log.errorf("vote write did not settle after %d attempts for showSubdomain=%s", VOTE_WRITE_ATTEMPTS, showSubdomain);
+    throw new CustomGraphQLExceptionResolver(StatusResponse.UNEXPECTED_ERROR.name());
+  }
+
+  private boolean saveSequenceVote(Show show, Sequence votedSequence, String ipAddress, String viewerId,
+                                   Boolean isGrouped, String guardIp) {
+    // The read matches names case-insensitively, the write filters exactly, so
+    // append under the stored entry's own name: a case-only rename must not
+    // split one song's votes across two entries.
+    Optional<String> storedName = show.getVotes().stream()
         .filter(vote -> vote.getSequence() != null)
-        .filter(vote -> StringUtils.equalsIgnoreCase(vote.getSequence().getName(), votedSequence.getName()))
+        .map(vote -> vote.getSequence().getName())
+        .filter(stored -> StringUtils.equalsIgnoreCase(stored, votedSequence.getName()))
         .findFirst();
 
     LocalDateTime voteTime = LocalDateTime.now();
@@ -753,21 +838,19 @@ public class GraphQLMutationService {
         .viewerId(viewerId)
         .build();
 
-    if (sequenceVotes.isPresent()) {
-      // Existing vote: increment count, append voter, update time, and (unless suppressed) add stat
-      this.showRepository.incrementVoteAndAppendVoter(show.getShowSubdomain(), votedSequence.getName(), voterIp, voteTime, votingStat);
-    } else {
-      // New vote: add vote entry and (unless suppressed) stat
-      Vote newVote = Vote.builder()
-          .sequence(votedSequence)
-          .ownerVoted(false)
-          .lastVoteTime(voteTime)
-          .viewersVoted(List.of(voterIp))
-          .votes(isGrouped ? 1001 : 1)
-          .build();
+    Vote newVote = Vote.builder()
+        .sequence(votedSequence)
+        .ownerVoted(false)
+        .lastVoteTime(voteTime)
+        .viewersVoted(List.of(voterIp))
+        .votes(isGrouped ? 1001 : 1)
+        .build();
 
-      this.showRepository.addNewVoteAndStat(show.getShowSubdomain(), newVote, votingStat);
-    }
+    return writeVote(show.getShowSubdomain(), storedName.isPresent(),
+        () -> this.showRepository.incrementVoteAndAppendVoter(show.getShowSubdomain(),
+            storedName.orElse(votedSequence.getName()), voterIp, voteTime, votingStat, guardIp),
+        () -> this.showRepository.addNewVoteAndStat(show.getShowSubdomain(), newVote, votingStat, guardIp),
+        guardIp);
   }
 
   // #168 — operator-managed list of IPs (their own test/record devices) whose
@@ -777,10 +860,13 @@ public class GraphQLMutationService {
     return IpMatcher.matchesAny(show.getPreferences().getStatsExcludedIps(), ip);
   }
 
-  private void saveSequenceGroupVote(Show show, SequenceGroup votedSequenceGroup, String ipAddress, String viewerId) {
-    Optional<Vote> sequenceVotes = show.getVotes().stream()
+  private boolean saveSequenceGroupVote(Show show, SequenceGroup votedSequenceGroup, String ipAddress,
+                                        String viewerId, String guardIp) {
+    // Stored name, as in saveSequenceVote.
+    Optional<String> storedName = show.getVotes().stream()
         .filter(vote -> vote.getSequenceGroup() != null)
-        .filter(vote -> StringUtils.equalsIgnoreCase(vote.getSequenceGroup().getName(), votedSequenceGroup.getName()))
+        .map(vote -> vote.getSequenceGroup().getName())
+        .filter(stored -> StringUtils.equalsIgnoreCase(stored, votedSequenceGroup.getName()))
         .findFirst();
 
     LocalDateTime voteTime = LocalDateTime.now();
@@ -794,26 +880,18 @@ public class GraphQLMutationService {
         .viewerId(viewerId)
         .build();
 
-    if (sequenceVotes.isPresent()) {
-      // Existing vote: increment count, append voter, update time, and (unless suppressed) add stat
-      this.showRepository.incrementSequenceGroupVoteAndAppendVoter(
-          show.getShowSubdomain(),
-          votedSequenceGroup.getName(),
-          ipAddress,
-          voteTime,
-          votingStat
-      );
-    } else {
-      // New vote: add vote entry and (unless suppressed) stat
-      Vote newVote = Vote.builder()
-          .sequenceGroup(votedSequenceGroup)
-          .ownerVoted(false)
-          .lastVoteTime(voteTime)
-          .viewersVoted(List.of(ipAddress))
-          .votes(1)
-          .build();
+    Vote newVote = Vote.builder()
+        .sequenceGroup(votedSequenceGroup)
+        .ownerVoted(false)
+        .lastVoteTime(voteTime)
+        .viewersVoted(List.of(ipAddress))
+        .votes(1)
+        .build();
 
-      this.showRepository.addNewVoteAndStat(show.getShowSubdomain(), newVote, votingStat);
-    }
+    return writeVote(show.getShowSubdomain(), storedName.isPresent(),
+        () -> this.showRepository.incrementSequenceGroupVoteAndAppendVoter(show.getShowSubdomain(),
+            storedName.orElse(votedSequenceGroup.getName()), ipAddress, voteTime, votingStat, guardIp),
+        () -> this.showRepository.addNewVoteAndStat(show.getShowSubdomain(), newVote, votingStat, guardIp),
+        guardIp);
   }
 }
