@@ -323,8 +323,8 @@ const Categories = () => {
                     </TableSortLabel>
                   </TableCell>
                   <TableCell>Members</TableCell>
-                  <TableCell>Request limit</TableCell>
-                  <TableCell>
+                  <TableCell id="categories-col-request-limit">Request limit</TableCell>
+                  <TableCell id="categories-col-nightly-play-limit">
                     <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
                       Nightly play limit
                       <InfoTwoToneIcon
@@ -341,7 +341,7 @@ const Categories = () => {
                       />
                     </Box>
                   </TableCell>
-                  <TableCell>No back-to-back</TableCell>
+                  <TableCell id="categories-col-no-back-to-back">No back-to-back</TableCell>
                   <TableCell align="right">Actions</TableCell>
                 </TableRow>
               </TableHead>
@@ -512,6 +512,7 @@ const Categories = () => {
                   <TableCell sx={{ borderBottom: 'none' }}>
                     <TextField
                       size="small"
+                      id="new-category"
                       placeholder="New category name…"
                       value={newName}
                       onChange={(e) => setNewName(e.target.value)}

@@ -204,7 +204,7 @@ const QrCode = () => {
 
               <Divider flexItem />
 
-              <FormControl size="small" sx={{ minWidth: 140 }}>
+              <FormControl id="qr-png-size" size="small" sx={{ minWidth: 140 }}>
                 <InputLabel id="qr-png-size-label">PNG size</InputLabel>
                 <Select
                   labelId="qr-png-size-label"
@@ -221,6 +221,7 @@ const QrCode = () => {
               </FormControl>
 
               <FormControlLabel
+                id="qr-yard-sign-card"
                 control={<Switch checked={cardLayout} onChange={(e) => setCardLayout(e.target.checked)} />}
                 label="Yard-sign card (PNG)"
               />
@@ -292,6 +293,7 @@ const QrCode = () => {
                   </Tooltip>
                 </Stack>
                 <FormControlLabel
+                  id="qr-utm-tag"
                   sx={{ mt: 0.5 }}
                   control={<Switch checked={utmTagged} onChange={(e) => setUtmTagged(e.target.checked)} />}
                   label="Tag with print campaign (utm_source=qr)"

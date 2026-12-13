@@ -1,19 +1,24 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 
 import { useMutation } from '@apollo/client';
 import {
+  IconAdjustmentsHorizontal,
+  IconAlertTriangle,
   IconArrowRight,
   IconArrowsShuffle,
   IconLogout,
+  IconMoon,
   IconMusic,
   IconPower,
   IconSearch,
+  IconSun,
   IconTrash
 } from '@tabler/icons-react';
 import _ from 'lodash';
 import { useNavigate } from 'react-router-dom';
 
 import useAuth from '../../hooks/useAuth';
+import useConfig from '../../hooks/useConfig';
 import controlPanelGroups from '../../menu-items/controlPanel';
 import { savePreferencesService } from '../../services/controlPanel/mutations.service';
 import { useDispatch, useSelector } from '../../store';
@@ -30,18 +35,27 @@ import { analyticsRoutes } from '../../views/pages/controlPanel/analytics';
 import { viewerPageTemplatesRoutes } from '../../views/pages/controlPanel/viewerPageTemplates';
 import { viewerSettingsRoutes } from '../../views/pages/controlPanel/viewerSettings';
 
+import { getSettings, resolveSettingTarget } from './settingsIndex';
+
 // All commands the palette can execute. Each: { id, label, hint, group, icon, run }.
 //
-// Three buckets per the v2 mockup:
+// Four buckets:
 //   • Navigation — every menu item
 //   • Sequences  — live data from show.sequences
 //   • Actions    — common page-spanning operations
+//   • Settings   — every individual setting (settingsIndex.js); search-only,
+//                  so an empty query isn't a wall of ~80 rows
 //
 // Returned as a flat array; the palette filters + groups before render.
 const useCommands = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { logout } = useAuth();
+  const { navType = 'dark', onChangeMenuType } = useConfig() || {};
+  // ConfigContext re-creates its setters every render; reading through a ref
+  // keeps them out of the memo deps so the command list isn't rebuilt each time.
+  const changeMenuTypeRef = useRef(onChangeMenuType);
+  changeMenuTypeRef.current = onChangeMenuType;
   const { show } = useSelector((state) => state.show);
 
   const [updatePreferencesMutation] = useMutation(UPDATE_PREFERENCES);
@@ -224,6 +238,17 @@ const useCommands = () => {
       }
     });
 
+    const isDark = navType === 'dark';
+    commands.push({
+      id: 'act:toggle-theme',
+      label: isDark ? 'Switch to light mode' : 'Switch to dark mode',
+      hint: 'Action · Appearance',
+      group: 'Actions',
+      keywords: ['theme', 'dark mode', 'light mode', 'appearance'],
+      icon: isDark ? <IconSun size={18} stroke={1.75} /> : <IconMoon size={18} stroke={1.75} />,
+      run: () => changeMenuTypeRef.current?.(isDark ? 'light' : 'dark')
+    });
+
     commands.push({
       id: 'act:logout',
       label: 'Sign out',
@@ -233,8 +258,38 @@ const useCommands = () => {
       run: () => logout()
     });
 
+    // Settings — jump to the setting on its page. A setting that is hidden
+    // behind another one (e.g. PSA Frequency needs Play PSA on) lands on
+    // that parent with a hint instead. Danger actions only jump; the user
+    // still presses the button and gets its normal confirm dialog.
+    getSettings().forEach((setting) => {
+      commands.push({
+        id: `set:${setting.id}`,
+        label: setting.label,
+        keywords: setting.keywords,
+        hint: `${setting.action ? 'Action' : 'Setting'} · ${setting.area}`,
+        group: 'Settings',
+        searchOnly: true,
+        icon: setting.action ? (
+          <IconAlertTriangle size={18} stroke={1.75} />
+        ) : (
+          <IconAdjustmentsHorizontal size={18} stroke={1.75} />
+        ),
+        run: () => {
+          // Already on screen (e.g. its parent was just toggled on and autosave
+          // hasn't caught up with show.preferences): go straight to it.
+          const target = document.getElementById(setting.id)
+            ? { id: setting.id, hint: null }
+            : resolveSettingTarget(setting, show);
+          if (target.hint) showAlert(dispatch, { message: target.hint, alert: 'info' });
+          navigate(`${setting.path}#${target.id}`);
+        }
+      });
+    });
+
     return commands;
   }, [
+    navType,
     navigate,
     dispatch,
     logout,

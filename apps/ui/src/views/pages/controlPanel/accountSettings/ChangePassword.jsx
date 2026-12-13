@@ -49,6 +49,7 @@ const ChangePassword = () => {
         <TextField
           type="password"
           fullWidth
+          id="change-password"
           label="Current Password"
           value={currentPassword}
           onChange={(e) => setCurrentPassword(e?.target?.value)}

@@ -612,6 +612,7 @@ const ViewerPage = () => {
               variant="contained"
               color="primary"
               startIcon={<IconPlus size={16} stroke={1.75} />}
+              id="new-viewer-page"
               onClick={openCreate}
               disabled={!canExceedMax && pages.length >= MAX_PAGES}
             >
@@ -679,7 +680,7 @@ const ViewerPage = () => {
             </Alert>
           )}
           <Grid container spacing={2}>
-            <Grid item xs={12} lg={showSidePreview ? 7 : 12}>
+            <Grid item xs={12} lg={showSidePreview ? 7 : 12} id="viewer-page-html">
               {/* key forces Monaco to remount per page so its model + onChange
                   binding can't carry state across tab switches (the cause of
                   the cross-page HTML bleed reported in issue tracker #146). */}

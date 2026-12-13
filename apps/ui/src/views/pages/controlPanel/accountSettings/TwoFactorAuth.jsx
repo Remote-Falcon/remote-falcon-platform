@@ -9,6 +9,7 @@ import QRCodeStyling from 'qr-code-styling';
 
 import MainCard from '../../../../ui-component/cards/MainCard';
 import RFLoadingButton from '../../../../ui-component/RFLoadingButton';
+import SettingRow from '../../../../ui-component/SettingRow';
 
 import {
   startMfaEnrollmentService,
@@ -155,41 +156,37 @@ const TwoFactorAuth = () => {
     <Grid item xs={12} data-testid="two-factor-root">
       <MainCard content={false}>
         <Divider />
-        <CardActions>
-          <Grid container alignItems="center" justifyContent="space-between" spacing={2}>
-            <Grid item xs={12} md={6} lg={4}>
-              <Typography variant="h4" sx={{ m: 0 }}>
-                Two-Factor Authentication
-                <Chip
-                  size="small"
-                  label={mfaEnabled ? 'Enabled' : 'Disabled'}
-                  color={mfaEnabled ? 'success' : 'default'}
-                  sx={{ ml: 1 }}
-                />
-              </Typography>
-              <Typography component="div" variant="caption">
-                Add a second sign-in step using an authenticator app (Google Authenticator, 1Password, Authy, etc.).
-              </Typography>
-            </Grid>
-            <Grid item xs={12} md={6} lg={4}>
-              {!mfaEnabled && !enrollment && (
-                <RFLoadingButton loading={isStartingEnrollment} onClick={startEnrollment} color="primary">
-                  Set Up Two-Factor Authentication
-                </RFLoadingButton>
-              )}
-              {mfaEnabled && (
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                  <RFLoadingButton loading={isRegenerating} onClick={() => setRegenerateOpen(true)} color="primary">
-                    Regenerate Recovery Codes
-                  </RFLoadingButton>
-                  <RFLoadingButton loading={isDisabling} onClick={() => setDisableOpen(true)} color="error">
-                    Disable
-                  </RFLoadingButton>
-                </Stack>
-              )}
-            </Grid>
-          </Grid>
-        </CardActions>
+        <SettingRow
+          id="two-factor-authentication"
+          title={
+            <>
+Two-Factor Authentication
+              <Chip
+                size="small"
+                label={mfaEnabled ? 'Enabled' : 'Disabled'}
+                color={mfaEnabled ? 'success' : 'default'}
+                sx={{ ml: 1 }}
+              />
+            </>
+          }
+          description="Add a second sign-in step using an authenticator app (Google Authenticator, 1Password, Authy, etc.)."
+        >
+          {!mfaEnabled && !enrollment && (
+            <RFLoadingButton loading={isStartingEnrollment} onClick={startEnrollment} color="primary">
+              Set Up Two-Factor Authentication
+            </RFLoadingButton>
+          )}
+          {mfaEnabled && (
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+              <RFLoadingButton loading={isRegenerating} onClick={() => setRegenerateOpen(true)} color="primary">
+                Regenerate Recovery Codes
+              </RFLoadingButton>
+              <RFLoadingButton loading={isDisabling} onClick={() => setDisableOpen(true)} color="error">
+                Disable
+              </RFLoadingButton>
+            </Stack>
+          )}
+        </SettingRow>
         {enrollment && (
           <>
             <Divider />

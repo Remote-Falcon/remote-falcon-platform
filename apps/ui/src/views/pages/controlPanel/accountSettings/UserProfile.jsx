@@ -174,6 +174,7 @@ const UserProfile = () => {
         <Grid item xs={12} sm={6}>
           <TextField
             fullWidth
+            id="first-name"
             label="First Name"
             value={values.firstName}
             onChange={(e) => setValues((prev) => ({ ...prev, firstName: e.target.value }))}
@@ -182,6 +183,7 @@ const UserProfile = () => {
         <Grid item xs={12} sm={6}>
           <TextField
             fullWidth
+            id="last-name"
             label="Last Name"
             value={values.lastName}
             onChange={(e) => setValues((prev) => ({ ...prev, lastName: e.target.value }))}
@@ -190,6 +192,7 @@ const UserProfile = () => {
         <Grid item xs={12} sm={6}>
           <TextField
             fullWidth
+            id="show-name"
             label="Show Name"
             value={showName}
             onChange={(e) => setShowName(e?.target?.value)}
@@ -201,6 +204,7 @@ const UserProfile = () => {
         <Grid item xs={12} sm={6}>
           <TextField
             fullWidth
+            id="email-address"
             label="Email Address"
             value={email}
             onChange={(e) => setEmail(e?.target?.value)}
@@ -211,6 +215,7 @@ const UserProfile = () => {
         <Grid item xs={12} sm={6}>
           <TextField
             fullWidth
+            id="facebook-show-url"
             label="Facebook Show URL"
             value={values.facebookUrl}
             onChange={(e) => setValues((prev) => ({ ...prev, facebookUrl: e.target.value }))}
@@ -219,6 +224,7 @@ const UserProfile = () => {
         <Grid item xs={12} sm={6}>
           <TextField
             fullWidth
+            id="youtube-show-url"
             label="YouTube Show URL"
             value={values.youtubeUrl}
             onChange={(e) => setValues((prev) => ({ ...prev, youtubeUrl: e.target.value }))}

@@ -192,7 +192,7 @@ const ImageHosting = () => {
             </Grid>
             <>
               <Stack direction="row" spacing={2} justifyContent="center" padding={2} width="50%" margin="0 auto">
-                <div {...getRootProps({ style })}>
+                <div {...getRootProps({ style, id: 'upload-image' })}>
                   <input {...getInputProps()} />
                   <p>Drag image here or click to select (1MB limit)</p>
                 </div>
