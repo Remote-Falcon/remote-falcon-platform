@@ -1339,6 +1339,7 @@ const SequencesList = () => {
                     {SORTABLE_COLUMNS.map((col) => (
                       <TableCell
                         key={col.key}
+                        id={`sequences-col-${col.key}`}
                         align={col.align || 'left'}
                         sx={{
                           ...(col.width ? { width: col.width } : {}),
@@ -1355,8 +1356,8 @@ const SequencesList = () => {
                         </TableSortLabel>
                       </TableCell>
                     ))}
-                    <TableCell>Visible</TableCell>
-                    <TableCell>Image URL</TableCell>
+                    <TableCell id="sequences-col-visible">Visible</TableCell>
+                    <TableCell id="sequences-col-imageUrl">Image URL</TableCell>
                   </TableRow>
                 </TableHead>
                 <DragDropContext onDragEnd={reorderSequences}>

@@ -19,8 +19,8 @@ import { CORNER_STYLES, DOT_STYLES, EC_LEVELS, EMBLEMS } from './presets';
 
 // Native color input wrapped to look at home in the MUI form. Returns a
 // lowercase #rrggbb, which matches the HEX guard in qrStyleStorage.
-const ColorField = ({ label, value, onChange }) => (
-  <Stack direction="row" alignItems="center" justifyContent="space-between">
+const ColorField = ({ id, label, value, onChange }) => (
+  <Stack id={id} direction="row" alignItems="center" justifyContent="space-between">
     <Typography variant="body2">{label}</Typography>
     <Stack direction="row" alignItems="center" spacing={1}>
       <Typography variant="caption" sx={{ fontFamily: 'monospace', color: 'text.secondary' }}>
@@ -47,6 +47,7 @@ const ColorField = ({ label, value, onChange }) => (
 );
 
 ColorField.propTypes = {
+  id: PropTypes.string,
   label: PropTypes.string.isRequired,
   value: PropTypes.string.isRequired,
   onChange: PropTypes.func.isRequired
@@ -59,9 +60,10 @@ const StyleControls = ({ style, onChange }) => {
 
   return (
     <Stack spacing={2.5}>
-      <ColorField label="Foreground" value={style.fgColor} onChange={(v) => onChange({ fgColor: v })} />
+      <ColorField id="qr-foreground" label="Foreground" value={style.fgColor} onChange={(v) => onChange({ fgColor: v })} />
 
       <FormControlLabel
+        id="qr-gradient"
         control={<Switch checked={style.gradient} onChange={(e) => onChange({ gradient: e.target.checked })} />}
         label="Gradient foreground"
       />
@@ -69,11 +71,11 @@ const StyleControls = ({ style, onChange }) => {
         <ColorField label="Gradient end" value={style.gradientColor} onChange={(v) => onChange({ gradientColor: v })} />
       )}
 
-      <ColorField label="Background" value={style.bgColor} onChange={(v) => onChange({ bgColor: v })} />
+      <ColorField id="qr-background" label="Background" value={style.bgColor} onChange={(v) => onChange({ bgColor: v })} />
 
       <Divider />
 
-      <FormControl fullWidth size="small">
+      <FormControl id="qr-dot-style" fullWidth size="small">
         <InputLabel id="qr-dot-style-label">Dot style</InputLabel>
         <Select
           labelId="qr-dot-style-label"
@@ -89,7 +91,7 @@ const StyleControls = ({ style, onChange }) => {
         </Select>
       </FormControl>
 
-      <FormControl fullWidth size="small">
+      <FormControl id="qr-corner-style" fullWidth size="small">
         <InputLabel id="qr-corner-style-label">Corner style</InputLabel>
         <Select
           labelId="qr-corner-style-label"
@@ -105,7 +107,7 @@ const StyleControls = ({ style, onChange }) => {
         </Select>
       </FormControl>
 
-      <FormControl fullWidth size="small">
+      <FormControl id="qr-center-icon" fullWidth size="small">
         <InputLabel id="qr-emblem-label">Center icon</InputLabel>
         <Select
           labelId="qr-emblem-label"
@@ -123,7 +125,7 @@ const StyleControls = ({ style, onChange }) => {
 
       <Divider />
 
-      <Box>
+      <Box id="qr-error-correction">
         <Typography variant="subtitle2" sx={{ mb: 1 }}>
           Error correction
         </Typography>

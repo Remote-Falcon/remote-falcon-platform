@@ -14,6 +14,7 @@ import MainCard from '../../../../ui-component/cards/MainCard';
 import ShowsMapLibre from '../../../../ui-component/maps/ShowsMapLibre';
 import PageHead from '../../../../ui-component/PageHead';
 import TrackerSkeleton from '../../../../ui-component/cards/Skeleton/TrackerSkeleton';
+import SettingRow from '../../../../ui-component/SettingRow';
 
 import { savePreferencesService } from '../../../../services/controlPanel/mutations.service';
 import { setShow } from '../../../../store/slices/show';
@@ -195,90 +196,75 @@ const ShowsMap = () => {
               <TrackerSkeleton />
             ) : (
               <>
-                <CardActions>
-                  <Grid container alignItems="center" justifyContent="space-between" spacing={1}>
-                    <Grid item xs={12} md={6} lg={4}>
-                      <Stack direction="row" spacing={2} pb={1}>
-                        <Typography variant="h4">Show {show?.showName} to Remote Falcon users</Typography>
-                      </Stack>
-                      <Typography component="div" variant="caption">
-                        If enabled, {show?.showName}&apos;s location appears on this community Shows Map, visible only to people with a
-                        Remote Falcon login.
-                      </Typography>
-                    </Grid>
-                    <Grid item xs={12} md={6} lg={4}>
-                      <Switch
-                        name="displayShowOnMap"
-                        color="primary"
-                        checked={show?.preferences?.showOnMap === true}
-                        onChange={handleVisibilitySwitch('showOnMap')}
-                        inputProps={{ 'aria-label': `Show ${show?.showName} to logged-in Remote Falcon users` }}
-                      />
-                    </Grid>
-                  </Grid>
-                </CardActions>
-                <CardActions>
-                  <Grid container alignItems="center" justifyContent="space-between" spacing={1}>
-                    <Grid item xs={12} md={6} lg={4}>
-                      <Stack direction="row" spacing={2} pb={1}>
-                        <Typography variant="h4">Show {show?.showName} on the public map</Typography>
-                      </Stack>
-                      <Typography component="div" variant="caption">
-                        If enabled, {show?.showName} appears on the public Show Map at remotefalcon.com/map, visible to anyone on the
-                        internet with no login required. Your location is blurred to roughly 11 meters (about 36 feet) on both maps.
-                      </Typography>
-                    </Grid>
-                    <Grid item xs={12} md={6} lg={4}>
-                      <Switch
-                        name="displayShowOnMapPublic"
-                        color="primary"
-                        checked={show?.preferences?.showOnMapPublic === true}
-                        onChange={handleVisibilitySwitch('showOnMapPublic')}
-                        inputProps={{ 'aria-label': `Show ${show?.showName} on the public map, visible to anyone on the internet` }}
-                      />
-                    </Grid>
-                  </Grid>
-                </CardActions>
+                <SettingRow
+                  id="show-on-map"
+                  title={<>Show {show?.showName} to Remote Falcon users</>}
+                  description={
+                    <>
+                      If enabled, {show?.showName}&apos;s location appears on this community Shows Map, visible only to people with a
+                      Remote Falcon login.
+                    </>
+                  }
+                >
+                  <Switch
+                    name="displayShowOnMap"
+                    color="primary"
+                    checked={show?.preferences?.showOnMap === true}
+                    onChange={handleVisibilitySwitch('showOnMap')}
+                    inputProps={{ 'aria-label': `Show ${show?.showName} to logged-in Remote Falcon users` }}
+                  />
+                </SettingRow>
+                <SettingRow
+                  id="show-on-public-map"
+                  title={<>Show {show?.showName} on the public map</>}
+                  description={
+                    <>
+                      If enabled, {show?.showName} appears on the public Show Map at remotefalcon.com/map, visible to anyone on the
+                      internet with no login required. Your location is blurred to roughly 11 meters (about 36 feet) on both maps.
+                    </>
+                  }
+                >
+                  <Switch
+                    name="displayShowOnMapPublic"
+                    color="primary"
+                    checked={show?.preferences?.showOnMapPublic === true}
+                    onChange={handleVisibilitySwitch('showOnMapPublic')}
+                    inputProps={{ 'aria-label': `Show ${show?.showName} on the public map, visible to anyone on the internet` }}
+                  />
+                </SettingRow>
                 {(show?.preferences?.showOnMap || show?.preferences?.showOnMapPublic) && (
-                  <CardActions>
-                    <Grid container alignItems="center" justifyContent="space-between" spacing={1}>
-                      <Grid item xs={12} md={6} lg={4}>
-                        <Typography variant="h4">Show Location</Typography>
-                        <Typography component="div" variant="caption">
-                          Detect your location or type your coordinates, then save. Tip: in Google Maps, right-click your location and
-                          click the latitude/longitude to copy them.
-                        </Typography>
-                      </Grid>
-                      <Grid item xs={12} md={6} lg={4}>
-                        <Stack direction="row" spacing={1} alignItems="center">
-                          <TextField
-                            label="Latitude"
-                            type="text"
-                            size="small"
-                            value={manualLat}
-                            onChange={(e) => setManualLat(e?.target?.value)}
-                          />
-                          <TextField
-                            label="Longitude"
-                            type="text"
-                            size="small"
-                            value={manualLng}
-                            onChange={(e) => setManualLng(e?.target?.value)}
-                          />
-                          <Tooltip title="Detect my location">
-                            <IconButton color="secondary" onClick={() => detectLocation(true)}>
-                              <MyLocationTwoToneIcon />
-                            </IconButton>
-                          </Tooltip>
-                          <Tooltip title="Save location">
-                            <IconButton color="primary" onClick={() => saveShowLocation(manualLat, manualLng)}>
-                              <SaveTwoToneIcon />
-                            </IconButton>
-                          </Tooltip>
-                        </Stack>
-                      </Grid>
-                    </Grid>
-                  </CardActions>
+                  <SettingRow
+                    id="map-show-location"
+                    title="Show Location"
+                    description="Detect your location or type your coordinates, then save. Tip: in Google Maps, right-click your location and click the latitude/longitude to copy them."
+                  >
+                    <Stack direction="row" spacing={1} alignItems="center">
+                      <TextField
+                        label="Latitude"
+                        type="text"
+                        size="small"
+                        value={manualLat}
+                        onChange={(e) => setManualLat(e?.target?.value)}
+                      />
+                      <TextField
+                        label="Longitude"
+                        type="text"
+                        size="small"
+                        value={manualLng}
+                        onChange={(e) => setManualLng(e?.target?.value)}
+                      />
+                      <Tooltip title="Detect my location">
+                        <IconButton color="secondary" onClick={() => detectLocation(true)}>
+                          <MyLocationTwoToneIcon />
+                        </IconButton>
+                      </Tooltip>
+                      <Tooltip title="Save location">
+                        <IconButton color="primary" onClick={() => saveShowLocation(manualLat, manualLng)}>
+                          <SaveTwoToneIcon />
+                        </IconButton>
+                      </Tooltip>
+                    </Stack>
+                  </SettingRow>
                 )}
                 <Box sx={{ mt: 4 }}>
                   <Typography variant="h3" align="center" color="secondary">

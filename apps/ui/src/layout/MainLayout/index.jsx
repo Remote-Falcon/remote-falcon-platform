@@ -1,11 +1,12 @@
 import React, { useMemo } from 'react';
 
-import { AppBar, Box, Container, CssBaseline, Toolbar, useMediaQuery } from '@mui/material';
-import { useTheme } from '@mui/material/styles';
+import { AppBar, Box, Container, CssBaseline, GlobalStyles, Toolbar, useMediaQuery } from '@mui/material';
+import { alpha, useTheme } from '@mui/material/styles';
 import { Outlet } from 'react-router-dom';
 
 import useActivationMilestone from '../../hooks/useActivationMilestone';
 import useConfig from '../../hooks/useConfig';
+import useScrollToHash from '../../hooks/useScrollToHash';
 import useSequencesMilestone from '../../hooks/useSequencesMilestone';
 import { useDispatch, useSelector } from '../../store';
 import { openDrawer } from '../../store/slices/menu';
@@ -30,6 +31,9 @@ const MainLayout = () => {
   const dispatch = useDispatch();
   const { drawerOpen } = useSelector((state) => state.menu);
   const { container } = useConfig();
+
+  // Command palette settings search lands on /page#setting-id.
+  useScrollToHash();
 
   // PRD-013 P0-3 — fires activation_completed on the show's first go-live,
   // regardless of which surface flipped viewer control.
@@ -121,6 +125,19 @@ const MainLayout = () => {
       </Box>
 
       <CommandPalette />
+      {/* Settings the command palette jumps to (see useScrollToHash) */}
+      <GlobalStyles
+        styles={(t) => ({
+          // Inset + tint: settings rows sit inside cards that clip an
+          // outer outline, and a thin teal line alone is lost in dark mode.
+          '[data-rf-highlight="true"]': {
+            outline: `2px solid ${t.palette.primary.main}`,
+            outlineOffset: -2,
+            borderRadius: 4,
+            backgroundColor: alpha(t.palette.primary.main, 0.16)
+          }
+        })}
+      />
     </Box>
   );
 };

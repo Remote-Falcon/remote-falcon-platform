@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { useMutation } from '@apollo/client';
-import InfoTwoToneIcon from '@mui/icons-material/InfoTwoTone';
-import { Grid, CardActions, Divider, Typography, TextField, Stack, Switch } from '@mui/material';
+import { Grid, Divider, TextField, Switch } from '@mui/material';
 import _ from 'lodash';
 
 import MainCard from '../../../../ui-component/cards/MainCard';
 import StickyFormBar from '../../../../ui-component/StickyFormBar';
+import SettingRow from '../../../../ui-component/SettingRow';
 import useAutoSave from '../../../../hooks/useAutoSave';
 
 import { savePreferencesService } from '../../../../services/controlPanel/mutations.service';
@@ -70,105 +70,53 @@ const JukeboxSettings = () => {
       <Grid item xs={12}>
         <MainCard content={false}>
           <Divider />
-          <CardActions>
-            <Grid container alignItems="center" justifyContent="space-between" spacing={2}>
-              <Grid item xs={12} md={6} lg={4}>
-                <Stack direction="row" spacing={2} pb={1}>
-                  <Typography variant="h4">Jukebox Queue Depth</Typography>
-                  <InfoTwoToneIcon
-                    onClick={() =>
-                      window.open(
-                        'https://docs.remotefalcon.com/docs/docs/control-panel/account/remote-falcon-settings#jukebox-queue-depth',
-                        '_blank',
-                        'noreferrer'
-                      )
-                    }
-                    fontSize="small"
-                  />
-                </Stack>
-                <Typography component="div" variant="caption">
-                  Controls how many sequences can be in the Jukebox Queue (use 0 for unlimited queue depth).
-                </Typography>
-              </Grid>
-              <Grid item xs={12} md={6} lg={4}>
-                <TextField
-                  type="number"
-                  fullWidth
-                  label="Jukebox Queue Depth"
-                  value={Number.isFinite(values.jukeboxDepth) ? values.jukeboxDepth : ''}
-                  onChange={(e) =>
-                    setValues((prev) => ({ ...prev, jukeboxDepth: parseInt(e.target.value, 10) }))
-                  }
-                />
-              </Grid>
-            </Grid>
-          </CardActions>
+          <SettingRow
+            id="jukebox-queue-depth"
+            title="Jukebox Queue Depth"
+            docsUrl="https://docs.remotefalcon.com/docs/docs/control-panel/account/remote-falcon-settings#jukebox-queue-depth"
+            description="Controls how many sequences can be in the Jukebox Queue (use 0 for unlimited queue depth)."
+          >
+            <TextField
+              type="number"
+              fullWidth
+              label="Jukebox Queue Depth"
+              value={Number.isFinite(values.jukeboxDepth) ? values.jukeboxDepth : ''}
+              onChange={(e) =>
+                setValues((prev) => ({ ...prev, jukeboxDepth: parseInt(e.target.value, 10) }))
+              }
+            />
+          </SettingRow>
           <Divider />
-          <CardActions>
-            <Grid container alignItems="center" justifyContent="space-between" spacing={2}>
-              <Grid item xs={12} md={6} lg={4}>
-                <Stack direction="row" spacing={2} pb={1}>
-                  <Typography variant="h4">Jukebox Sequence Request Limit</Typography>
-                  <InfoTwoToneIcon
-                    onClick={() =>
-                      window.open(
-                        'https://docs.remotefalcon.com/docs/docs/control-panel/account/remote-falcon-settings#jukebox-sequence-request-limit',
-                        '_blank',
-                        'noreferrer'
-                      )
-                    }
-                    fontSize="small"
-                  />
-                </Stack>
-                <Typography component="div" variant="caption">
-                  Controls when a sequence can be requested if it already exists in the queue. Use 0 to allow any sequence to be requested at
-                  any time.
-                </Typography>
-              </Grid>
-              <Grid item xs={12} md={6} lg={4}>
-                <TextField
-                  type="number"
-                  fullWidth
-                  label="Jukebox Sequence Request Limit"
-                  value={Number.isFinite(values.jukeboxRequestLimit) ? values.jukeboxRequestLimit : ''}
-                  onChange={(e) =>
-                    setValues((prev) => ({ ...prev, jukeboxRequestLimit: parseInt(e.target.value, 10) }))
-                  }
-                />
-              </Grid>
-            </Grid>
-          </CardActions>
+          <SettingRow
+            id="jukebox-sequence-request-limit"
+            title="Jukebox Sequence Request Limit"
+            docsUrl="https://docs.remotefalcon.com/docs/docs/control-panel/account/remote-falcon-settings#jukebox-sequence-request-limit"
+            description="Controls when a sequence can be requested if it already exists in the queue. Use 0 to allow any sequence to be requested at any time."
+          >
+            <TextField
+              type="number"
+              fullWidth
+              label="Jukebox Sequence Request Limit"
+              value={Number.isFinite(values.jukeboxRequestLimit) ? values.jukeboxRequestLimit : ''}
+              onChange={(e) =>
+                setValues((prev) => ({ ...prev, jukeboxRequestLimit: parseInt(e.target.value, 10) }))
+              }
+            />
+          </SettingRow>
           <Divider />
-          <CardActions>
-            <Grid container alignItems="center" justifyContent="space-between" spacing={2}>
-              <Grid item xs={12} md={6} lg={4}>
-                <Stack direction="row" spacing={2} pb={1}>
-                  <Typography variant="h4">Prevent Multiple Requests</Typography>
-                  <InfoTwoToneIcon
-                    onClick={() =>
-                      window.open(
-                        'https://docs.remotefalcon.com/docs/docs/control-panel/account/remote-falcon-settings#prevent-multiple-requests',
-                        '_blank',
-                        'noreferrer'
-                      )
-                    }
-                    fontSize="small"
-                  />
-                </Stack>
-                <Typography component="div" variant="caption">
-                  Prevents a viewer from requesting more than one sequence while a song is currently playing.
-                </Typography>
-              </Grid>
-              <Grid item xs={12} md={6} lg={4}>
-                <Switch
-                  name="checkIfRequested"
-                  color="primary"
-                  checked={values.checkIfRequested}
-                  onChange={(_e, v) => setValues((prev) => ({ ...prev, checkIfRequested: v }))}
-                />
-              </Grid>
-            </Grid>
-          </CardActions>
+          <SettingRow
+            id="prevent-multiple-requests"
+            title="Prevent Multiple Requests"
+            docsUrl="https://docs.remotefalcon.com/docs/docs/control-panel/account/remote-falcon-settings#prevent-multiple-requests"
+            description="Prevents a viewer from requesting more than one sequence while a song is currently playing."
+          >
+            <Switch
+              name="checkIfRequested"
+              color="primary"
+              checked={values.checkIfRequested}
+              onChange={(_e, v) => setValues((prev) => ({ ...prev, checkIfRequested: v }))}
+            />
+          </SettingRow>
           <Divider />
         </MainCard>
       </Grid>

@@ -7,7 +7,7 @@ import { SEASONAL_PRESETS } from './presets';
 // matches exactly (resolved by the parent), so manually tweaking any control
 // deselects it without extra bookkeeping.
 const SeasonalPresets = ({ activeId, onApply }) => (
-  <Box>
+  <Box id="qr-seasonal-preset">
     <Typography variant="subtitle2" sx={{ mb: 1 }}>
       Seasonal preset
     </Typography>

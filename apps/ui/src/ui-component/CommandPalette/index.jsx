@@ -12,6 +12,7 @@ import { IconCornerDownLeft, IconSearch } from '@tabler/icons-react';
 
 import { trackPosthogEvent } from '../../utils/analytics/posthog';
 
+import { scoreCommand } from './score';
 import useCommands from './useCommands';
 
 // Custom event the topbar SearchTrigger and any other "open palette"
@@ -19,28 +20,13 @@ import useCommands from './useCommands';
 // click came from.
 export const COMMAND_PALETTE_OPEN_EVENT = 'rf:open-command-palette';
 
-const score = (label, query) => {
-  if (!query) return 1;
-  const lowerLabel = label.toLowerCase();
-  const lowerQuery = query.toLowerCase();
-  if (lowerLabel === lowerQuery) return 100;
-  if (lowerLabel.startsWith(lowerQuery)) return 50;
-  const idx = lowerLabel.indexOf(lowerQuery);
-  if (idx >= 0) return 10 - idx * 0.1;
-  // Fallback: every query char appears in order somewhere in label
-  let li = 0;
-  for (let qi = 0; qi < lowerQuery.length; qi += 1) {
-    li = lowerLabel.indexOf(lowerQuery[qi], li);
-    if (li === -1) return 0;
-    li += 1;
-  }
-  return 1;
-};
-
 const CommandPalette = () => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  // Escape/backdrop close returns focus to the trigger; running a command
+  // must not, or it steals focus back from the field a settings jump focused.
+  const [restoreFocus, setRestoreFocus] = useState(true);
   const inputRef = useRef(null);
   const itemRefs = useRef([]);
 
@@ -66,15 +52,18 @@ const CommandPalette = () => {
   // Reset state on open so the palette feels fresh each time.
   useEffect(() => {
     if (open) {
+      setRestoreFocus(true);
       setQuery('');
       setActiveIndex(0);
     }
   }, [open]);
 
-  // Filter + sort by score; cap to a reasonable list length.
+  // Filter + sort by score; cap to a reasonable list length. Search-only
+  // commands (individual settings) stay out of the empty-query list.
   const filtered = useMemo(() => {
     const scored = allCommands
-      .map((cmd) => ({ cmd, s: score(cmd.label, query) }))
+      .filter((cmd) => query || !cmd.searchOnly)
+      .map((cmd) => ({ cmd, s: scoreCommand(cmd, query) }))
       .filter((entry) => entry.s > 0);
     scored.sort((a, b) => b.s - a.s);
     return scored.slice(0, 40).map((entry) => entry.cmd);
@@ -115,6 +104,7 @@ const CommandPalette = () => {
       command_group: cmd.group,
       query_length: query.length
     });
+    setRestoreFocus(false);
     close();
     // defer so the dialog has a chance to unmount before any nav
     setTimeout(() => cmd.run(), 0);
@@ -140,6 +130,7 @@ const CommandPalette = () => {
     <Dialog
       open={open}
       onClose={close}
+      disableRestoreFocus={!restoreFocus}
       fullWidth
       maxWidth="sm"
       PaperProps={{
@@ -156,7 +147,7 @@ const CommandPalette = () => {
         inputRef={inputRef}
         autoFocus
         fullWidth
-        placeholder="Search pages, sequences, actions…"
+        placeholder="Search pages, settings, sequences, actions…"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={onKeyDown}

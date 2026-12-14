@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { useMutation } from '@apollo/client';
-import InfoTwoToneIcon from '@mui/icons-material/InfoTwoTone';
-import { Grid, CardActions, Divider, Typography, Autocomplete, Switch, TextField, Stack } from '@mui/material';
+import { Grid, Divider, Autocomplete, Switch, TextField } from '@mui/material';
 import _ from 'lodash';
 
 import MainCard from '../../../../ui-component/cards/MainCard';
 import StickyFormBar from '../../../../ui-component/StickyFormBar';
+import SettingRow from '../../../../ui-component/SettingRow';
 import useAutoSave from '../../../../hooks/useAutoSave';
 
 import { savePagesService, savePreferencesService } from '../../../../services/controlPanel/mutations.service';
@@ -114,191 +114,88 @@ const ViewerPageSettings = () => {
       <Grid item xs={12}>
         <MainCard content={false}>
           <Divider />
-          <CardActions>
-            <Grid container alignItems="center" justifyContent="space-between" spacing={2}>
-              <Grid item xs={12} md={6} lg={4}>
-                <Stack direction="row" spacing={2} pb={1}>
-                  <Typography variant="h4">Viewer Page View Only</Typography>
-                  <InfoTwoToneIcon
-                    onClick={() =>
-                      window.open(
-                        'https://docs.remotefalcon.com/docs/docs/control-panel/account/remote-falcon-settings#view-only-mode',
-                        '_blank',
-                        'noreferrer'
-                      )
-                    }
-                    fontSize="small"
-                  />
-                </Stack>
-                <Typography component="div" variant="caption">
-                  If enabled, viewers will not be able to interact with your viewer page (ie. make requests or vote).
-                </Typography>
-              </Grid>
-              <Grid item xs={12} md={6} lg={4}>
-                <Switch
-                  color="primary"
-                  checked={values.viewerPageViewOnly}
-                  onChange={(_e, v) => setValues((prev) => ({ ...prev, viewerPageViewOnly: v }))}
-                />
-              </Grid>
-            </Grid>
-          </CardActions>
+          <SettingRow
+            id="view-only-mode"
+            title="Viewer Page View Only"
+            docsUrl="https://docs.remotefalcon.com/docs/docs/control-panel/account/remote-falcon-settings#view-only-mode"
+            description="If enabled, viewers will not be able to interact with your viewer page (ie. make requests or vote)."
+          >
+            <Switch
+              color="primary"
+              checked={values.viewerPageViewOnly}
+              onChange={(_e, v) => setValues((prev) => ({ ...prev, viewerPageViewOnly: v }))}
+            />
+          </SettingRow>
           <Divider />
-          <CardActions>
-            <Grid container alignItems="center" justifyContent="space-between" spacing={2}>
-              <Grid item xs={12} md={6} lg={4}>
-                <Stack direction="row" spacing={2} pb={1}>
-                  <Typography variant="h4">Active Viewer Page</Typography>
-                  <InfoTwoToneIcon
-                    onClick={() =>
-                      window.open(
-                        'https://docs.remotefalcon.com/docs/docs/control-panel/account/remote-falcon-settings#active-viewer-page',
-                        '_blank',
-                        'noreferrer'
-                      )
-                    }
-                    fontSize="small"
-                  />
-                </Stack>
-                <Typography component="div" variant="caption">
-                  Sets the current active viewer page.
-                </Typography>
-              </Grid>
-              <Grid item xs={12} md={6} lg={4}>
-                <Autocomplete
-                  disableClearable
-                  options={viewerPageOptions}
-                  value={getSelectedViewerPage()}
-                  renderInput={(params) => <TextField {...params} label="" />}
-                  onChange={handleViewerPageChange}
-                />
-              </Grid>
-            </Grid>
-          </CardActions>
+          <SettingRow
+            id="active-viewer-page"
+            title="Active Viewer Page"
+            docsUrl="https://docs.remotefalcon.com/docs/docs/control-panel/account/remote-falcon-settings#active-viewer-page"
+            description="Sets the current active viewer page."
+          >
+            <Autocomplete
+              disableClearable
+              options={viewerPageOptions}
+              value={getSelectedViewerPage()}
+              renderInput={(params) => <TextField {...params} label="" />}
+              onChange={handleViewerPageChange}
+            />
+          </SettingRow>
           <Divider />
-          <CardActions>
-            <Grid container alignItems="center" justifyContent="space-between" spacing={2}>
-              <Grid item xs={12} md={6} lg={4}>
-                <Stack direction="row" spacing={2} pb={1}>
-                  <Typography variant="h4">Redirect URL</Typography>
-                  <InfoTwoToneIcon
-                    onClick={() =>
-                      window.open(
-                        'https://docs.remotefalcon.com/docs/docs/control-panel/account/remote-falcon-settings#self-hosted-redirect-url',
-                        '_blank',
-                        'noreferrer'
-                      )
-                    }
-                    fontSize="small"
-                  />
-                </Stack>
-                <Typography component="div" variant="caption">
-                  This would be the URL of the page you want to redirect to when a viewer visits your show page on the main Remote Falcon
-                  site. Use this if you are self hosting or want to redirect to a different site (PulseMesh for example).
-                </Typography>
-              </Grid>
-              <Grid item xs={12} md={6} lg={4}>
-                <TextField
-                  fullWidth
-                  label="Self Hosted Redirect URL"
-                  value={values.selfHostedRedirectUrl}
-                  onChange={(e) => setValues((prev) => ({ ...prev, selfHostedRedirectUrl: e.target.value }))}
-                />
-              </Grid>
-            </Grid>
-          </CardActions>
+          <SettingRow
+            id="self-hosted-redirect-url"
+            title="Redirect URL"
+            docsUrl="https://docs.remotefalcon.com/docs/docs/control-panel/account/remote-falcon-settings#self-hosted-redirect-url"
+            description="This would be the URL of the page you want to redirect to when a viewer visits your show page on the main Remote Falcon site. Use this if you are self hosting or want to redirect to a different site (PulseMesh for example)."
+          >
+            <TextField
+              fullWidth
+              label="Self Hosted Redirect URL"
+              value={values.selfHostedRedirectUrl}
+              onChange={(e) => setValues((prev) => ({ ...prev, selfHostedRedirectUrl: e.target.value }))}
+            />
+          </SettingRow>
           <Divider />
-          <CardActions>
-            <Grid container alignItems="center" justifyContent="space-between" spacing={2}>
-              <Grid item xs={12} md={6} lg={4}>
-                <Stack direction="row" spacing={2} pb={1}>
-                  <Typography variant="h4">Viewer Page Title</Typography>
-                  <InfoTwoToneIcon
-                    onClick={() =>
-                      window.open(
-                        'https://docs.remotefalcon.com/docs/docs/control-panel/account/remote-falcon-settings#viewer-page-title',
-                        '_blank',
-                        'noreferrer'
-                      )
-                    }
-                    fontSize="small"
-                  />
-                </Stack>
-                <Typography component="div" variant="caption">
-                  Title to display in the Viewer Page browser tab/window.
-                </Typography>
-              </Grid>
-              <Grid item xs={12} md={6} lg={4}>
-                <TextField
-                  fullWidth
-                  label="Viewer Page Title"
-                  value={values.pageTitle}
-                  onChange={(e) => setValues((prev) => ({ ...prev, pageTitle: e.target.value }))}
-                />
-              </Grid>
-            </Grid>
-          </CardActions>
+          <SettingRow
+            id="viewer-page-title"
+            title="Viewer Page Title"
+            docsUrl="https://docs.remotefalcon.com/docs/docs/control-panel/account/remote-falcon-settings#viewer-page-title"
+            description="Title to display in the Viewer Page browser tab/window."
+          >
+            <TextField
+              fullWidth
+              label="Viewer Page Title"
+              value={values.pageTitle}
+              onChange={(e) => setValues((prev) => ({ ...prev, pageTitle: e.target.value }))}
+            />
+          </SettingRow>
           <Divider />
-          <CardActions>
-            <Grid container alignItems="center" justifyContent="space-between" spacing={2}>
-              <Grid item xs={12} md={6} lg={4}>
-                <Stack direction="row" spacing={2} pb={1}>
-                  <Typography variant="h4">Viewer Page Icon URL</Typography>
-                  <InfoTwoToneIcon
-                    onClick={() =>
-                      window.open(
-                        'https://docs.remotefalcon.com/docs/docs/control-panel/account/remote-falcon-settings#viewer-page-icon-url',
-                        '_blank',
-                        'noreferrer'
-                      )
-                    }
-                    fontSize="small"
-                  />
-                </Stack>
-                <Typography component="div" variant="caption">
-                  Image URL for the icon to display in the Viewer Page browser tab/window.
-                </Typography>
-              </Grid>
-              <Grid item xs={12} md={6} lg={4}>
-                <TextField
-                  fullWidth
-                  label="Viewer Page Icon URL"
-                  value={values.pageIconUrl}
-                  onChange={(e) => setValues((prev) => ({ ...prev, pageIconUrl: e.target.value }))}
-                />
-              </Grid>
-            </Grid>
-          </CardActions>
+          <SettingRow
+            id="viewer-page-icon-url"
+            title="Viewer Page Icon URL"
+            docsUrl="https://docs.remotefalcon.com/docs/docs/control-panel/account/remote-falcon-settings#viewer-page-icon-url"
+            description="Image URL for the icon to display in the Viewer Page browser tab/window."
+          >
+            <TextField
+              fullWidth
+              label="Viewer Page Icon URL"
+              value={values.pageIconUrl}
+              onChange={(e) => setValues((prev) => ({ ...prev, pageIconUrl: e.target.value }))}
+            />
+          </SettingRow>
           <Divider />
-          <CardActions>
-            <Grid container alignItems="center" justifyContent="space-between" spacing={2}>
-              <Grid item xs={12} md={6} lg={4}>
-                <Stack direction="row" spacing={2} pb={1}>
-                  <Typography variant="h4">Make it Snow</Typography>
-                  <InfoTwoToneIcon
-                    onClick={() =>
-                      window.open(
-                        'https://docs.remotefalcon.com/docs/docs/control-panel/account/remote-falcon-settings#make-it-snow',
-                        '_blank',
-                        'noreferrer'
-                      )
-                    }
-                    fontSize="small"
-                  />
-                </Stack>
-                <Typography component="div" variant="caption">
-                  Add a snow effect to your viewer page.
-                </Typography>
-              </Grid>
-              <Grid item xs={12} md={6} lg={4}>
-                <Switch
-                  color="primary"
-                  checked={values.makeItSnow}
-                  onChange={(_e, v) => setValues((prev) => ({ ...prev, makeItSnow: v }))}
-                />
-              </Grid>
-            </Grid>
-          </CardActions>
+          <SettingRow
+            id="make-it-snow"
+            title="Make it Snow"
+            docsUrl="https://docs.remotefalcon.com/docs/docs/control-panel/account/remote-falcon-settings#make-it-snow"
+            description="Add a snow effect to your viewer page."
+          >
+            <Switch
+              color="primary"
+              checked={values.makeItSnow}
+              onChange={(_e, v) => setValues((prev) => ({ ...prev, makeItSnow: v }))}
+            />
+          </SettingRow>
           <Divider />
         </MainCard>
       </Grid>

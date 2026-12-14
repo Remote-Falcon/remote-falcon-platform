@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { useMutation } from '@apollo/client';
-import { Grid, CardActions, Divider, Typography, Switch, Stack, TextField } from '@mui/material';
+import { Grid, Divider, Switch, TextField } from '@mui/material';
 import _ from 'lodash';
 
 import MainCard from '../../../../ui-component/cards/MainCard';
 import StickyFormBar from '../../../../ui-component/StickyFormBar';
+import SettingRow from '../../../../ui-component/SettingRow';
 import useAutoSave from '../../../../hooks/useAutoSave';
 import { store, useDispatch, useSelector } from '../../../../store';
 import { setShow } from '../../../../store/slices/show';
@@ -107,97 +108,79 @@ const Notifications = () => {
       <Grid item xs={12} data-testid="account-notifications-root">
         <MainCard content={false}>
           <Divider />
-          <CardActions>
-            <Grid container alignItems="center" justifyContent="space-between" spacing={2}>
-              <Grid item xs={12} md={6} lg={4}>
-                <Typography variant="h4">FPP Plugin Health</Typography>
-                <Typography component="div" variant="caption">
-                  Enable notifications in the event FPP is no longer communicating with Remote Falcon.
-                </Typography>
-              </Grid>
-              <Grid item xs={12} md={6} lg={4}>
-                <Switch
-                  color="primary"
-                  checked={values.notification.enableFppHeartbeat}
-                  onChange={(_e, v) =>
-                    setValues((prev) => ({
-                      ...prev,
-                      notification: { ...prev.notification, enableFppHeartbeat: v }
-                    }))
-                  }
-                />
-              </Grid>
-            </Grid>
-          </CardActions>
+          <SettingRow
+            id="fpp-plugin-health"
+            title="FPP Plugin Health"
+            description="Enable notifications in the event FPP is no longer communicating with Remote Falcon."
+          >
+            <Switch
+              color="primary"
+              checked={values.notification.enableFppHeartbeat}
+              onChange={(_e, v) =>
+                setValues((prev) => ({
+                  ...prev,
+                  notification: { ...prev.notification, enableFppHeartbeat: v }
+                }))
+              }
+            />
+          </SettingRow>
           <Divider />
           {values.notification.enableFppHeartbeat && (
             <>
-              <CardActions>
-                <Grid container alignItems="center" justifyContent="space-between" spacing={2}>
-                  <Grid item xs={12} md={6} lg={4} ml={2}>
-                    <Typography variant="h4">Notify Only If Viewer Control is Enabled</Typography>
-                    <Typography component="div" variant="caption">
-                      Send FPP health notifications only if Viewer Control is enabled.
-                    </Typography>
-                  </Grid>
-                  <Grid item xs={12} md={6} lg={4}>
-                    <Switch
-                      color="primary"
-                      checked={values.notification.fppHeartbeatIfControlEnabled}
-                      onChange={(_e, v) =>
-                        setValues((prev) => ({
-                          ...prev,
-                          notification: { ...prev.notification, fppHeartbeatIfControlEnabled: v }
-                        }))
-                      }
-                    />
-                  </Grid>
-                </Grid>
-              </CardActions>
+              <SettingRow
+                id="fpp-notify-only-if-viewer-control"
+                title="Notify Only If Viewer Control is Enabled"
+                description="Send FPP health notifications only if Viewer Control is enabled."
+                indent={1}
+              >
+                <Switch
+                  color="primary"
+                  checked={values.notification.fppHeartbeatIfControlEnabled}
+                  onChange={(_e, v) =>
+                    setValues((prev) => ({
+                      ...prev,
+                      notification: { ...prev.notification, fppHeartbeatIfControlEnabled: v }
+                    }))
+                  }
+                />
+              </SettingRow>
               <Divider />
-              <CardActions>
-                <Grid container alignItems="center" justifyContent="space-between" spacing={2}>
-                  <Grid item xs={12} md={6} lg={4} ml={2}>
-                    <Stack direction="row" spacing={2} pb={1}>
-                      <Typography variant="h4">Renotify After Minutes</Typography>
-                    </Stack>
-                    <Typography component="div" variant="caption">
-                      Wait a specified number of minutes before sending another notification (minimum 5).
-                    </Typography>
-                  </Grid>
-                  <Grid item xs={12} md={6} lg={4}>
-                    <TextField
-                      type="number"
-                      fullWidth
-                      label="Renotify After Minutes"
-                      onChange={(e) =>
-                        setValues((prev) => ({
-                          ...prev,
-                          notification: {
-                            ...prev.notification,
-                            fppHeartbeatRenotifyAfterMinutes: parseInt(e.target.value, 10)
-                          }
-                        }))
+              <SettingRow
+                id="fpp-renotify-after-minutes"
+                title="Renotify After Minutes"
+                description="Wait a specified number of minutes before sending another notification (minimum 5)."
+                indent={1}
+              >
+                <TextField
+                  type="number"
+                  fullWidth
+                  label="Renotify After Minutes"
+                  onChange={(e) =>
+                    setValues((prev) => ({
+                      ...prev,
+                      notification: {
+                        ...prev.notification,
+                        fppHeartbeatRenotifyAfterMinutes: parseInt(e.target.value, 10)
                       }
-                      value={
-                        Number.isFinite(values.notification.fppHeartbeatRenotifyAfterMinutes)
-                          ? values.notification.fppHeartbeatRenotifyAfterMinutes
-                          : ''
-                      }
-                      error={
-                        Number.isFinite(values.notification.fppHeartbeatRenotifyAfterMinutes) &&
-                        values.notification.fppHeartbeatRenotifyAfterMinutes < 5
-                      }
-                      helperText={
-                        Number.isFinite(values.notification.fppHeartbeatRenotifyAfterMinutes) &&
-                        values.notification.fppHeartbeatRenotifyAfterMinutes < 5
-                          ? 'Must be at least 5 minutes'
-                          : ' '
-                      }
-                    />
-                  </Grid>
-                </Grid>
-              </CardActions>
+                    }))
+                  }
+                  value={
+                    Number.isFinite(values.notification.fppHeartbeatRenotifyAfterMinutes)
+                      ? values.notification.fppHeartbeatRenotifyAfterMinutes
+                      : ''
+                  }
+                  error={
+                    Number.isFinite(values.notification.fppHeartbeatRenotifyAfterMinutes) &&
+                    values.notification.fppHeartbeatRenotifyAfterMinutes < 5
+                  }
+                  helperText={
+                    Number.isFinite(values.notification.fppHeartbeatRenotifyAfterMinutes) &&
+                    values.notification.fppHeartbeatRenotifyAfterMinutes < 5
+                      ? 'Must be at least 5 minutes'
+                      : ' '
+                  }
+                />
+              </SettingRow>
             </>
           )}
           <Divider />
@@ -208,25 +191,17 @@ const Notifications = () => {
       <Grid item xs={12}>
         <MainCard content={false}>
           <Divider />
-          <CardActions>
-            <Grid container alignItems="center" justifyContent="space-between" spacing={2}>
-              <Grid item xs={12} md={6} lg={4}>
-                <Typography variant="h4">Analytics beta</Typography>
-                <Typography component="div" variant="caption">
-                  Opt in to experimental Analytics views — concurrent viewers timeline, dwell-time
-                  distribution, new vs returning, and season regulars. These rely on the new
-                  per-device viewer-id pattern. Toggle off to hide them.
-                </Typography>
-              </Grid>
-              <Grid item xs={12} md={6} lg={4}>
-                <Switch
-                  color="primary"
-                  checked={values.analyticsBetaOptIn}
-                  onChange={(_e, v) => setValues((prev) => ({ ...prev, analyticsBetaOptIn: v }))}
-                />
-              </Grid>
-            </Grid>
-          </CardActions>
+          <SettingRow
+            id="analytics-beta"
+            title="Analytics beta"
+            description="Opt in to experimental Analytics views — concurrent viewers timeline, dwell-time distribution, new vs returning, and season regulars. These rely on the new per-device viewer-id pattern. Toggle off to hide them."
+          >
+            <Switch
+              color="primary"
+              checked={values.analyticsBetaOptIn}
+              onChange={(_e, v) => setValues((prev) => ({ ...prev, analyticsBetaOptIn: v }))}
+            />
+          </SettingRow>
           <Divider />
         </MainCard>
       </Grid>
@@ -236,26 +211,19 @@ const Notifications = () => {
         <Grid item xs={12}>
           <MainCard content={false}>
             <Divider />
-            <CardActions>
-              <Grid container alignItems="center" justifyContent="space-between" spacing={2}>
-                <Grid item xs={12} md={6} lg={4}>
-                  <Typography variant="h4">Setup tips &amp; seasonal emails</Typography>
-                  <Typography component="div" variant="caption">
-                    Occasional setup help, feature tips, and seasonal reminders by email. Account emails
-                    (verification, password reset) are unaffected.
-                  </Typography>
-                </Grid>
-                <Grid item xs={12} md={6} lg={4}>
-                  <Switch
-                    color="primary"
-                    checked={show?.marketingOptIn === true}
-                    disabled={savingEmailPreference}
-                    onChange={(_e, v) => handleMarketingOptInChange(v)}
-                    inputProps={{ 'aria-label': 'Setup tips and seasonal emails' }}
-                  />
-                </Grid>
-              </Grid>
-            </CardActions>
+            <SettingRow
+              id="setup-tips-emails"
+              title="Setup tips &amp; seasonal emails"
+              description="Occasional setup help, feature tips, and seasonal reminders by email. Account emails (verification, password reset) are unaffected."
+            >
+              <Switch
+                color="primary"
+                checked={show?.marketingOptIn === true}
+                disabled={savingEmailPreference}
+                onChange={(_e, v) => handleMarketingOptInChange(v)}
+                inputProps={{ 'aria-label': 'Setup tips and seasonal emails' }}
+              />
+            </SettingRow>
             <Divider />
           </MainCard>
         </Grid>

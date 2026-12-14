@@ -312,6 +312,7 @@ const SequenceGroups = () => {
                   <TableCell sx={{ borderBottom: 'none' }}>
                     <TextField
                       size="small"
+                      id="new-sequence-group"
                       placeholder="New group name…"
                       value={newName}
                       onChange={(e) => setNewName(e.target.value)}

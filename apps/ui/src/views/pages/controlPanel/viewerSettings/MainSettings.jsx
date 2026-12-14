@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { useMutation } from '@apollo/client';
-import InfoTwoToneIcon from '@mui/icons-material/InfoTwoTone';
-import { Grid, CardActions, Divider, Typography, Autocomplete, Switch, TextField, Stack } from '@mui/material';
+import { Grid, Divider, Autocomplete, Switch, TextField } from '@mui/material';
 import _ from 'lodash';
 
 import MainCard from '../../../../ui-component/cards/MainCard';
 import StickyFormBar from '../../../../ui-component/StickyFormBar';
+import SettingRow from '../../../../ui-component/SettingRow';
 import useAutoSave from '../../../../hooks/useAutoSave';
 import { ViewerControlMode } from '../../../../utils/enum';
 
@@ -84,68 +84,34 @@ const MainSettings = () => {
       <Grid item xs={12}>
         <MainCard content={false}>
           <Divider />
-          <CardActions>
-            <Grid container alignItems="center" justifyContent="space-between" spacing={2}>
-              <Grid item xs={12} md={6} lg={4}>
-                <Stack direction="row" spacing={2} pb={1}>
-                  <Typography variant="h4">Viewer Control</Typography>
-                  <InfoTwoToneIcon
-                    onClick={() =>
-                      window.open(
-                        'https://docs.remotefalcon.com/docs/docs/control-panel/account/remote-falcon-settings#viewer-control',
-                        '_blank',
-                        'noreferrer'
-                      )
-                    }
-                    fontSize="small"
-                  />
-                </Stack>
-                <Typography component="div" variant="caption">
-                  Enables the ability for the viewer to be able to control your show.
-                </Typography>
-              </Grid>
-              <Grid item xs={12} md={6} lg={4}>
-                <Switch
-                  color="primary"
-                  checked={values.viewerControlEnabled}
-                  onChange={(_e, v) => setValues((prev) => ({ ...prev, viewerControlEnabled: v }))}
-                  inputProps={{ 'aria-label': 'Toggle viewer control' }}
-                />
-              </Grid>
-            </Grid>
-          </CardActions>
+          <SettingRow
+            id="viewer-control"
+            title="Viewer Control"
+            docsUrl="https://docs.remotefalcon.com/docs/docs/control-panel/account/remote-falcon-settings#viewer-control"
+            description="Enables the ability for the viewer to be able to control your show."
+          >
+            <Switch
+              color="primary"
+              checked={values.viewerControlEnabled}
+              onChange={(_e, v) => setValues((prev) => ({ ...prev, viewerControlEnabled: v }))}
+              inputProps={{ 'aria-label': 'Toggle viewer control' }}
+            />
+          </SettingRow>
           <Divider />
-          <CardActions>
-            <Grid container alignItems="center" justifyContent="space-between" spacing={2}>
-              <Grid item xs={12} md={6} lg={4}>
-                <Stack direction="row" spacing={2} pb={1}>
-                  <Typography variant="h4">Viewer Control Mode</Typography>
-                  <InfoTwoToneIcon
-                    onClick={() =>
-                      window.open(
-                        'https://docs.remotefalcon.com/docs/docs/control-panel/account/remote-falcon-settings#viewer-control-mode',
-                        '_blank',
-                        'noreferrer'
-                      )
-                    }
-                    fontSize="small"
-                  />
-                </Stack>
-                <Typography component="div" variant="caption">
-                  The mode in which you want your viewer to be able to control your show. The FPP plugin picks up a change within about 5 minutes. Restart the listener to switch right away.
-                </Typography>
-              </Grid>
-              <Grid item xs={12} md={6} lg={4}>
-                <Autocomplete
-                  disableClearable
-                  options={viewerControlModes}
-                  value={_.find(viewerControlModes, (prop) => prop.id === values.viewerControlMode)}
-                  renderInput={(params) => <TextField {...params} label="Viewer control mode" />}
-                  onChange={(_e, v) => setValues((prev) => ({ ...prev, viewerControlMode: v?.id }))}
-                />
-              </Grid>
-            </Grid>
-          </CardActions>
+          <SettingRow
+            id="viewer-control-mode"
+            title="Viewer Control Mode"
+            docsUrl="https://docs.remotefalcon.com/docs/docs/control-panel/account/remote-falcon-settings#viewer-control-mode"
+            description="The mode in which you want your viewer to be able to control your show. The FPP plugin picks up a change within about 5 minutes. Restart the listener to switch right away."
+          >
+            <Autocomplete
+              disableClearable
+              options={viewerControlModes}
+              value={_.find(viewerControlModes, (prop) => prop.id === values.viewerControlMode)}
+              renderInput={(params) => <TextField {...params} label="Viewer control mode" />}
+              onChange={(_e, v) => setValues((prev) => ({ ...prev, viewerControlMode: v?.id }))}
+            />
+          </SettingRow>
           <Divider />
         </MainCard>
       </Grid>

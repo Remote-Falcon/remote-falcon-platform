@@ -288,6 +288,7 @@ const SpecialRoles = () => {
       {busy && <LinearProgress sx={{ mb: 2 }} />}
       {/* ---------------- PSAs section ---------------- */}
       <MainCard
+        id="psa-list"
         title={
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }} justifyContent="space-between">
             <Stack direction="row" spacing={1} alignItems="center">
@@ -510,7 +511,7 @@ const SpecialRoles = () => {
           <Divider />
           <Box sx={{ px: 3, py: 2 }}>
             <Stack spacing={2}>
-              <Box>
+              <Box id="request-leader-sequence">
                 <Typography variant="subtitle2" gutterBottom>
                   Request leader sequence
                 </Typography>
@@ -537,7 +538,7 @@ const SpecialRoles = () => {
                   Plays before each viewer-requested song.
                 </Typography>
               </Box>
-              <Box>
+              <Box id="vote-leader-sequence">
                 <Typography variant="subtitle2" gutterBottom>
                   Vote leader sequence
                 </Typography>
