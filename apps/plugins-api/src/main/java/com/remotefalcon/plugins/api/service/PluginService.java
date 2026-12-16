@@ -274,6 +274,34 @@ public class PluginService {
    * same antiConsecutive category back-to-back: the candidate's category
    * matches the just-played one and that category is flagged.
    */
+  /**
+   * True when the candidate is a later member (higher order) of the same
+   * sequence group as the sequence playing now. Resolved through the
+   * FPP-synced sequence list, like {@link #categoryForSequenceName}.
+   */
+  private boolean continuesPlayingGroup(Show show, String candidateName) {
+    Sequence playing = this.syncedSequence(show, show.getPlayingNow());
+    Sequence candidate = this.syncedSequence(show, candidateName);
+    if (playing == null || candidate == null
+        || StringUtils.isEmpty(playing.getGroup())
+        || !StringUtils.equalsIgnoreCase(playing.getGroup(), candidate.getGroup())
+        || playing.getOrder() == null || candidate.getOrder() == null) {
+      return false;
+    }
+    return candidate.getOrder() > playing.getOrder();
+  }
+
+  private Sequence syncedSequence(Show show, String sequenceName) {
+    if (StringUtils.isEmpty(sequenceName) || CollectionUtils.isEmpty(show.getSequences())) {
+      return null;
+    }
+    return show.getSequences().stream()
+        .filter(Objects::nonNull)
+        .filter(seq -> StringUtils.equalsIgnoreCase(seq.getName(), sequenceName))
+        .findFirst()
+        .orElse(null);
+  }
+
   private boolean isConsecutiveBlocked(String candidateCategory, String lastPlayedCategory,
                                        Set<String> antiConsecutiveCategories) {
     if (StringUtils.isEmpty(candidateCategory) || StringUtils.isEmpty(lastPlayedCategory)) {
@@ -317,6 +345,13 @@ public class PluginService {
         return request;
       }
       String name = request.getSequence().getName();
+      // #232: a later member of the group that's playing now finishes the
+      // group. Skipping it let a queued PSA land between an intro and its
+      // song, because members share a category. Only later members count, so
+      // a second request for the same group is still held by the rules below.
+      if (this.continuesPlayingGroup(show, name)) {
+        return request;
+      }
       // #163 per-night cap: skip a song that's hit its nightly play limit.
       if (nightlyActive && this.isNightlyCapped(show, name, nightlyLimit)) {
         continue;
