@@ -43,12 +43,12 @@ expect "off-season mongo-backup"    "$(row 1 1 1 128Mi 25m  750Mi 200m)" -p off-
 expect "off-season account-archive" "$(row 1 1 1 64Mi  10m  384Mi 100m)" -p off-season account-archive
 expect "off-season ingress-nginx"   "$(printf 'replicas=2\nreplicas_min=2\nreplicas_max=2')" -p off-season ingress-nginx
 
-# --- the checked-in active profile is season, and no -p means active.
-expect "active profile name"        "season" --active
+# --- the checked-in active profile is peak, and no -p means active.
+expect "active profile name"        "peak" --active
 expect "profile list"               "$(printf 'off-season\nseason\npeak')" --list
 expect "no -p uses active"          "$(row 2 3 8 192Mi 250m 384Mi 750m)" plugins-api
-expect "-p active uses active"      "$(row 2 2 20 160Mi 150m 320Mi 500m)" -p active viewer
-expect "empty -p uses active"       "$(row 2 2 20 160Mi 150m 320Mi 500m)" -p "" viewer
+expect "-p active uses active"      "$(row 2 4 20 160Mi 150m 320Mi 500m)" -p active viewer
+expect "empty -p uses active"       "$(row 2 4 20 160Mi 150m 320Mi 500m)" -p "" viewer
 
 # --- season: viewer 2-20, plugins-api 3-8, external-api max 6, ingress 2-6.
 expect "season ui"                  "$(row 2 2 2 64Mi  20m  128Mi 100m)" -p season ui
