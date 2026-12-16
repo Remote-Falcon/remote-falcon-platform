@@ -230,6 +230,7 @@ const LocationRecoveryControl = ({ permission, onRetry, onPosition, variant = 'p
         </ol>
       ) : null}
       {copy.footer ? <div className="rf-location-notice__footer">{copy.footer}</div> : null}
+      {copy.fallback ? <div className="rf-location-notice__footer">{copy.fallback}</div> : null}
     </>
   );
 
