@@ -29,10 +29,12 @@ const baseShow = {
   showToken: 't',
   showName: 'Demo',
   sequences: [
-    { name: 'Carol of the Bells' },
-    { name: 'Welcome Announcement' },
-    { name: 'Donation PSA' },
-    { name: 'Vote Winner Bumper' }
+    { name: 'Carol of the Bells', index: 1 },
+    { name: 'Welcome Announcement', index: 2 },
+    { name: 'Donation PSA', index: 3 },
+    { name: 'Vote Winner Bumper', index: 4 },
+    // #229: dropped out of the last playlist sync, so the server cleared its index.
+    { name: 'Old Countdown', index: null, active: false }
   ],
   psaSequences: [
     { name: 'Welcome Announcement', order: 0, lastPlayed: null, enabled: true },
@@ -223,6 +225,62 @@ describe('SpecialRoles tab', () => {
     await user.click(screen.getByRole('button', { name: 'Add PSA' }));
 
     await waitFor(() => expect(calledWith).toEqual(expected));
+  });
+
+  // #229: FPP plays the first playlist item for a sequence with no index.
+  it('leaves sequences without a playlist index out of the PSA picker', async () => {
+    const user = userEvent.setup();
+    renderTab();
+    const input = screen.getByLabelText('Add a PSA from your sequences');
+    await user.click(input);
+    expect(await screen.findByRole('option', { name: 'Carol of the Bells' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Old Countdown' })).toBeNull();
+  });
+
+  it('leaves sequences without a playlist index out of the leader pickers', async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(screen.getByTestId('request-leader-input'));
+    expect(await screen.findByRole('option', { name: 'Vote Winner Bumper' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Old Countdown' })).toBeNull();
+  });
+
+  it('keeps a hidden (inactive) sequence that still has an index in the picker', async () => {
+    const user = userEvent.setup();
+    renderTab({
+      showOverrides: {
+        sequences: [...baseShow.sequences, { name: 'Hidden Bumper', index: 6, active: false }]
+      }
+    });
+    await user.click(screen.getByLabelText('Add a PSA from your sequences'));
+    expect(await screen.findByRole('option', { name: 'Hidden Bumper' })).toBeInTheDocument();
+  });
+
+  it('flags a PSA that is no longer in the synced playlist', () => {
+    renderTab({
+      showOverrides: {
+        psaSequences: [
+          ...baseShow.psaSequences,
+          { name: 'Old Countdown', order: 2, lastPlayed: null, enabled: true }
+        ]
+      }
+    });
+    const flags = screen.getAllByTestId('psa-not-synced');
+    expect(flags).toHaveLength(1);
+    expect(flags[0]).toHaveTextContent(/Sync Playlists/);
+  });
+
+  it('does not flag PSAs that are synced', () => {
+    renderTab();
+    expect(screen.queryByTestId('psa-not-synced')).toBeNull();
+    expect(screen.queryByTestId('request-leader-not-synced')).toBeNull();
+    expect(screen.queryByTestId('vote-leader-not-synced')).toBeNull();
+  });
+
+  it('flags leaders that are no longer in the synced playlist', () => {
+    renderTab({ showOverrides: { requestLeaderSequence: 'Old Countdown', voteLeaderSequence: 'Gone Entirely' } });
+    expect(screen.getByTestId('request-leader-not-synced')).toBeInTheDocument();
+    expect(screen.getByTestId('vote-leader-not-synced')).toBeInTheDocument();
   });
 });
 
