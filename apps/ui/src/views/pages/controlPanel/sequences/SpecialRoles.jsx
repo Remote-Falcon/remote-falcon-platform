@@ -27,6 +27,7 @@ import {
 import { IconChevronRight, IconGripVertical, IconPlayerPlay, IconPlus, IconTrash } from '@tabler/icons-react';
 import _ from 'lodash';
 import { pendingPsaName } from '../dashboard/psaQuickPlay.helpers';
+import { NOT_SYNCED_HINT, hasPlaylistIndex, unplayableNames } from './playlistIndex';
 import moment from 'moment/moment';
 
 import {
@@ -129,11 +130,21 @@ const SpecialRoles = () => {
     return () => clearInterval(id);
   }, [nextOverride, refetchShowQuery, dispatch]);
 
-  // FPP sequence list — both PSAs and leaders pick from this.
+  // FPP sequence list: both PSAs and leaders pick from this. #229: only
+  // sequences with a playlist index, since FPP plays the first playlist item
+  // for anything else.
   const sequenceOptions = useMemo(
-    () => sequences.map((s) => ({ label: s.name, id: s.name })),
+    () => sequences.filter(hasPlaylistIndex).map((s) => ({ label: s.name, id: s.name })),
     [sequences]
   );
+
+  // #229: PSAs and leaders picked earlier that have since dropped out of the
+  // synced playlist. Flagged in place instead of failing silently.
+  const unplayable = useMemo(
+    () => unplayableNames([...psaSequences.map((p) => p.name), requestLeader, voteLeader], sequences),
+    [psaSequences, requestLeader, voteLeader, sequences]
+  );
+  const isUnplayable = (name) => Boolean(name) && unplayable.has(name.toLowerCase());
 
   // Add-a-PSA: only show sequences that aren't already in the PSA list,
   // so the dropdown doesn't tempt the operator into a no-op pick.
@@ -404,6 +415,16 @@ const SpecialRoles = () => {
                                   <Typography variant="body2" fontWeight={500}>
                                     {psa.name}
                                   </Typography>
+                                  {isUnplayable(psa.name) ? (
+                                    <Typography
+                                      variant="caption"
+                                      color="warning.main"
+                                      sx={{ display: 'block' }}
+                                      data-testid="psa-not-synced"
+                                    >
+                                      {NOT_SYNCED_HINT}
+                                    </Typography>
+                                  ) : null}
                                   <Typography
                                     variant="caption"
                                     color="text.secondary"
@@ -534,6 +555,11 @@ const SpecialRoles = () => {
                     />
                   )}
                 />
+                {isUnplayable(requestLeader) ? (
+                  <Typography variant="caption" color="warning.main" sx={{ display: 'block' }} data-testid="request-leader-not-synced">
+                    {NOT_SYNCED_HINT}
+                  </Typography>
+                ) : null}
                 <Typography variant="caption" color="text.secondary">
                   Plays before each viewer-requested song.
                 </Typography>
@@ -561,6 +587,11 @@ const SpecialRoles = () => {
                     />
                   )}
                 />
+                {isUnplayable(voteLeader) ? (
+                  <Typography variant="caption" color="warning.main" sx={{ display: 'block' }} data-testid="vote-leader-not-synced">
+                    {NOT_SYNCED_HINT}
+                  </Typography>
+                ) : null}
                 <Typography variant="caption" color="text.secondary">
                   Plays before each vote-winner song.
                 </Typography>
