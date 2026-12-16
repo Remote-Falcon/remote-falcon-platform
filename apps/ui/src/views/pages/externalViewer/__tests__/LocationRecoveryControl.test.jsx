@@ -90,6 +90,8 @@ describe('LocationRecoveryControl', () => {
       render(<LocationRecoveryControl permission={LocationPermission.DENIED} onRetry={vi.fn()} />);
       expect(screen.getAllByRole('listitem')).toHaveLength(3);
       expect(screen.getByText(/Website Settings/)).toBeTruthy();
+      // #230: the system-level fallback renders under the steps.
+      expect(screen.getByText(/Safari Websites/)).toBeTruthy();
     });
 
     it('gives everyone else the generic string, not the Safari steps', () => {

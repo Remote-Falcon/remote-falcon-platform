@@ -35,7 +35,7 @@ export const RecoveryTier = {
  * Deliberately excludes Chrome (`CriOS`), Firefox (`FxiOS`) and Edge (`EdgiOS`)
  * on iOS. They are all WebKit underneath, but each has its OWN per-site
  * permission UI and inherits location from its own app-level iOS permission, so
- * the "tap aA in the address bar" steps would be actively wrong there — they
+ * Safari's settings steps would be actively wrong there. They
  * would send the viewer looking for a control that isn't on their screen.
  */
 export const isIosSafari = (userAgent) => {
@@ -48,6 +48,37 @@ export const isIosSafari = (userAgent) => {
   }
   return /Safari/.test(ua);
 };
+
+/**
+ * Safari's major version from the `Version/NN` token, or null.
+ *
+ * iOS 26 froze the OS version in the user agent (it still says `iPhone OS
+ * 18_x`), so the Safari version is the only signal for which Safari UI the
+ * viewer has.
+ */
+export const iosSafariVersion = (userAgent) => {
+  const match = /Version\/(\d+)/.exec(userAgent || '');
+  return match ? Number(match[1]) : null;
+};
+
+/**
+ * #230: iOS 26 Safari removed the aA button. The per-site setting now sits in
+ * the page menu (≡) under More. Older Safari keeps the aA steps.
+ */
+const iosSafariSteps = (userAgent) => {
+  const version = iosSafariVersion(userAgent);
+  if (version !== null && version < 26) {
+    return ['Tap aA in the address bar', 'Tap Website Settings', 'Set Location to Allow'];
+  }
+  return ['Tap the ≡ menu button next to the address bar', 'Tap More, then Website Settings', 'Set Location to Allow'];
+};
+
+/**
+ * #230: a site set to "Never" can stay blocked after the per-site steps, and
+ * Safari won't ask again. The system-wide setting is the fix that works.
+ */
+export const IOS_SYSTEM_LOCATION_FALLBACK =
+  'Still blocked? Open the Settings app, go to Privacy & Security → Location Services, make sure it is on, tap Safari Websites and choose While Using the App. Then reload this page.';
 
 /**
  * Picks the tier.
@@ -116,13 +147,14 @@ export const recoveryCopy = (tier, permission, userAgent) => {
     if (isIosSafari(userAgent)) {
       return {
         heading: 'Location is blocked for this site',
-        steps: ['Tap aA in the address bar above', 'Tap Website Settings', 'Set Location to Allow'],
-        footer: 'Then tap a song again.'
+        steps: iosSafariSteps(userAgent),
+        footer: 'Then tap a song again.',
+        fallback: IOS_SYSTEM_LOCATION_FALLBACK
       };
     }
     return {
       heading: 'Location is blocked for this site',
-      subline: 'Look for the lock or ⓘ icon next to the web address, open it, and allow Location.'
+      subline: 'Look for the lock, ⓘ or settings icon next to the web address, open it, and allow Location.'
     };
   }
 
@@ -132,7 +164,7 @@ export const recoveryCopy = (tier, permission, userAgent) => {
   if (permission === LocationPermission.UNCERTAIN && tier !== RecoveryTier.ELEMENT) {
     return {
       heading: 'Enable location to request songs',
-      subline: 'If nothing happens, look for the lock or ⓘ icon next to the web address, open it, and allow Location.',
+      subline: 'If nothing happens, look for the lock, ⓘ or settings icon next to the web address, open it, and allow Location.',
       action: 'Enable location'
     };
   }

@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { LocationPermission } from '../locationPermission';
-import { RecoveryTier, isIosSafari, recoveryCopy, recoveryTier } from '../locationRecoveryCopy';
+import { IOS_SYSTEM_LOCATION_FALLBACK, RecoveryTier, isIosSafari, recoveryCopy, recoveryTier } from '../locationRecoveryCopy';
 
 const UA = {
   chromeAndroid:
     'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Mobile Safari/537.36',
   iosSafari: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile Safari/604.1',
+  iosSafariOld: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Mobile/15E148 Safari/604.1',
   iosChrome: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 CriOS/151.0.0.0 Mobile/15E148 Safari/604.1',
   iosFirefox: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 FxiOS/140.0 Mobile/15E148 Safari/605.1.15',
   firefoxDesktop: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:151.0) Gecko/20100101 Firefox/151.0',
@@ -90,11 +91,34 @@ describe('recoveryCopy', () => {
     expect(copy.action).toBeTruthy();
   });
 
-  it('gives iOS Safari the exact three-tap steps', () => {
+  // #230: iOS 26 Safari has no aA button; the setting is under ≡ → More.
+  it('gives iOS 26+ Safari the page-menu steps, not aA', () => {
     const copy = recoveryCopy(RecoveryTier.BUTTON, LocationPermission.DENIED, UA.iosSafari);
     expect(copy.steps).toHaveLength(3);
+    expect(copy.steps[0]).toContain('≡');
+    expect(copy.steps.join(' ')).not.toContain('aA');
+    expect(copy.steps[1]).toContain('More');
+    expect(copy.steps[2]).toContain('Allow');
+  });
+
+  it('keeps the aA steps for Safari before 26', () => {
+    const copy = recoveryCopy(RecoveryTier.BUTTON, LocationPermission.DENIED, UA.iosSafariOld);
     expect(copy.steps[0]).toContain('aA');
     expect(copy.steps[2]).toContain('Allow');
+  });
+
+  // #230: a site set to "Never" may only recover through the system setting.
+  it('adds the system-level Location Services fallback for iOS Safari', () => {
+    for (const ua of [UA.iosSafari, UA.iosSafariOld]) {
+      const copy = recoveryCopy(RecoveryTier.BUTTON, LocationPermission.DENIED, ua);
+      expect(copy.fallback).toBe(IOS_SYSTEM_LOCATION_FALLBACK);
+      expect(copy.fallback).toContain('Safari Websites');
+    }
+  });
+
+  it('gives no iOS fallback to other browsers', () => {
+    expect(recoveryCopy(RecoveryTier.BUTTON, LocationPermission.DENIED, UA.iosChrome).fallback).toBeUndefined();
+    expect(recoveryCopy(RecoveryTier.BUTTON, LocationPermission.DENIED, UA.firefoxDesktop).fallback).toBeUndefined();
   });
 
   // A blocked origin gets PERMISSION_DENIED with no dialog, so a re-prompt
