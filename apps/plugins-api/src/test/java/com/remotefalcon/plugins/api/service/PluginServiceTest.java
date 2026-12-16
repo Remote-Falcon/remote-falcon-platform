@@ -1432,6 +1432,62 @@ class PluginServiceTest {
     assertEquals("NonXmasHead", resp.getNextPlaylist());
   }
 
+  // #232: group members share a category, so with No back-to-back on, the
+  // rule used to skip a group's song after its intro and play a PSA queued
+  // behind the group. A later member of the playing group now always comes
+  // next; a second request for the same group is still held.
+  private Sequence[] setUpGroupQueue(boolean antiConsecutive) {
+    baseShow.setCategories(new ArrayList<>(List.of(
+        Category.builder().name("Songs").antiConsecutive(antiConsecutive).build(),
+        Category.builder().name("Other").antiConsecutive(false).build()
+    )));
+    Sequence intro = Sequence.builder().name("Song1-Intro").index(1).order(1).category("Songs").group("Song1").visibilityCount(0).active(true).build();
+    Sequence song = Sequence.builder().name("Song1").index(2).order(2).category("Songs").group("Song1").visibilityCount(0).active(true).build();
+    Sequence psa = Sequence.builder().name("PSA-1").index(3).order(3).group("").visibilityCount(0).active(true).build();
+    Sequence other = Sequence.builder().name("OtherSong").index(4).order(4).category("Other").group("").visibilityCount(0).active(true).build();
+    baseShow.setSequences(new ArrayList<>(List.of(intro, song, psa, other)));
+    return new Sequence[] {intro, song, psa, other};
+  }
+
+  @Test
+  void nextPlaylistInQueue_antiConsecutive_groupSongFollowsIntroBeforeQueuedPsa() {
+    Sequence[] s = setUpGroupQueue(true);
+    baseShow.setPlayingNow("Song1-Intro");
+    baseShow.setRequests(new ArrayList<>(List.of(
+        Request.builder().position(2).sequence(s[1]).viewerRequested("1.2.3.4").build(),
+        Request.builder().position(3).sequence(s[2]).viewerRequested("PSA").build()
+    )));
+
+    assertEquals("Song1", pluginService.nextPlaylistInQueue().getNextPlaylist());
+  }
+
+  @Test
+  void nextPlaylistInQueue_antiConsecutiveOff_groupSongFollowsIntro() {
+    Sequence[] s = setUpGroupQueue(false);
+    baseShow.setPlayingNow("Song1-Intro");
+    baseShow.setRequests(new ArrayList<>(List.of(
+        Request.builder().position(2).sequence(s[1]).viewerRequested("1.2.3.4").build(),
+        Request.builder().position(3).sequence(s[2]).viewerRequested("PSA").build()
+    )));
+
+    assertEquals("Song1", pluginService.nextPlaylistInQueue().getNextPlaylist());
+  }
+
+  @Test
+  void nextPlaylistInQueue_antiConsecutive_sameGroupRequestedAgain_stillSkipped() {
+    Sequence[] s = setUpGroupQueue(true);
+    // The group just finished; a second request for it is queued ahead of a
+    // song in another category. The repeat intro is not a continuation.
+    baseShow.setPlayingNow("Song1");
+    baseShow.setRequests(new ArrayList<>(List.of(
+        Request.builder().position(4).sequence(s[0]).viewerRequested("5.6.7.8").build(),
+        Request.builder().position(5).sequence(s[1]).viewerRequested("5.6.7.8").build(),
+        Request.builder().position(6).sequence(s[3]).viewerRequested("9.9.9.9").build()
+    )));
+
+    assertEquals("OtherSong", pluginService.nextPlaylistInQueue().getNextPlaylist());
+  }
+
   // --- Voting (highestVotedPlaylist) ---
 
   @Test
