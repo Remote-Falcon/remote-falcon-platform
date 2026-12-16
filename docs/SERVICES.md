@@ -388,7 +388,7 @@ Longer term (Appendix D P2-6): mirror images to DOCR, which the cluster can pull
 
 Every capacity setting that changes with the season, and where to turn it. Profiles live in [`ops/season/profile.conf`](../ops/season/profile.conf) (`off-season`, `season`, `peak`); `ops/season/resolve.sh` turns a profile into per-service values and `ops/season/resolve.test.sh` runs in the `deploy-freeze` job on every PR and push. `off-season` is exactly the sizes deploy.yml hard-coded before the profiles existed.
 
-**Calendar.** `season` is active from R1 (Mon Nov 16). `peak` goes on Mon Dec 14 morning, together with the DB standbys. Back to `season` once peak is over, and `off-season` on Jan 5. The checked-in `active` line is `season`.
+**Calendar.** `season` is active from R1 (Mon Nov 16). `peak` goes on Mon Dec 14 morning, together with the DB standbys. Back to `season` once peak is over, and `off-season` on Jan 5. The checked-in `active` line is `peak`.
 
 **Switching profile.** The file's `active` line is what every deploy uses, push or dispatch. To change profile: edit `active`, merge, then redeploy the services whose rows differ (a profile-only change touches no service path, so the merge itself deploys nothing):
 
