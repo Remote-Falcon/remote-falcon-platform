@@ -623,15 +623,22 @@ public class DashboardService {
                     Date.from(endDateAtZone.toInstant()))
             .stream().findFirst().orElseGet(StatsRepository.LiveTotals::new);
 
-    // V22 — current viewer count (deduped by viewerId-or-IP, last 5 min)
+    // Current viewer count: unique viewerId-or-IP identities whose viewer
+    // session was touched in the last 5 min. Read from viewerSessions, not
+    // activeViewers: nothing on the viewer page calls updateActiveViewers,
+    // so that array is never written and the tile read 0 for every show.
+    // viewerSessions is written on every viewer-page load (insertViewerPageStats)
+    // and extended by votes/requests, with no extra writes needed here.
+    //
+    // Session times are show-local wall time (the page-load path stamps the
+    // viewer's own clock; viewerSessions() below reads them via atZone(userZone)),
+    // so "now" is taken in the user's zone. The upper bound drops entries
+    // stamped in the future of that clock: the vote/request paths stamp server
+    // UTC, which for shows west of UTC would otherwise read as live for hours.
     Integer currentViewers = null;
-    if (existingShow.getActiveViewers() != null) {
-      java.time.LocalDateTime cutoff = java.time.LocalDateTime.now().minusMinutes(5);
-      java.util.Set<String> liveIdentities = existingShow.getActiveViewers().stream()
-              .filter(av -> av.getVisitDateTime() != null && av.getVisitDateTime().isAfter(cutoff))
-              .map(av -> av.getViewerId() != null ? "vid:" + av.getViewerId() : "ip:" + av.getIpAddress())
-              .collect(Collectors.toSet());
-      currentViewers = liveIdentities.size();
+    if (existingShow.getViewerSessions() != null) {
+      LocalDateTime zoneNow = ZonedDateTime.now(userZone).toLocalDateTime();
+      currentViewers = countLiveViewers(existingShow.getViewerSessions(), zoneNow);
     }
 
     // V22 — median dwell among sessions started today in the user's tz.
@@ -1130,5 +1137,22 @@ public class DashboardService {
     }
     bucket.addLast(now);
     return true;
+  }
+
+  static final long LIVE_VIEWER_WINDOW_MINUTES = 5L;
+  static final long LIVE_VIEWER_FUTURE_SKEW_MINUTES = 2L;
+
+  /** Unique identities (viewerId, else IP) with lastSeen in [now-5m, now+2m]. */
+  static int countLiveViewers(List<com.remotefalcon.library.models.ViewerSession> sessions, LocalDateTime now) {
+    LocalDateTime from = now.minusMinutes(LIVE_VIEWER_WINDOW_MINUTES);
+    LocalDateTime to = now.plusMinutes(LIVE_VIEWER_FUTURE_SKEW_MINUTES);
+    return (int) sessions.stream()
+            .filter(s -> s.getLastSeen() != null
+                    && !s.getLastSeen().isBefore(from)
+                    && !s.getLastSeen().isAfter(to))
+            .map(s -> s.getViewerId() != null ? "vid:" + s.getViewerId() : "ip:" + s.getIp())
+            .filter(id -> !"ip:null".equals(id))
+            .distinct()
+            .count();
   }
 }

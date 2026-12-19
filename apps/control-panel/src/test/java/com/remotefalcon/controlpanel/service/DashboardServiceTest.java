@@ -634,6 +634,8 @@ class DashboardServiceTest {
         // safely inside today (start-of-day .. start-of-tomorrow). Use today
         // 12:00 in TZ_ID — far from midnight on either side.
         LocalDateTime tzNow = ZonedDateTime.now(TZ_ID).toLocalDate().atTime(12, 0);
+        // Live-viewer window is measured against wall-clock now in the user's tz.
+        LocalDateTime zoneNow = ZonedDateTime.now(TZ_ID).toLocalDateTime();
         Show show = Show.builder().showToken(SHOW_TOKEN)
                 .requests(new ArrayList<>(List.of(
                         Request.builder().sequence(Sequence.builder().name("r").displayName("R").build())
@@ -646,13 +648,20 @@ class DashboardServiceTest {
                 .stats(Stat.builder()
                         .jukebox(new ArrayList<>())
                         .voting(new ArrayList<>()).build())
+                // Legacy activeViewers is never written in prod; a populated
+                // one must no longer drive the count.
                 .activeViewers(new ArrayList<>(List.of(
-                        ActiveViewer.builder().ipAddress("a").visitDateTime(jvmNow.minusMinutes(1)).build(),
-                        ActiveViewer.builder().ipAddress("a").visitDateTime(jvmNow.minusMinutes(2)).build(),
-                        ActiveViewer.builder().viewerId("vid1").visitDateTime(jvmNow.minusMinutes(3)).build(),
-                        ActiveViewer.builder().ipAddress("stale").visitDateTime(jvmNow.minusMinutes(30)).build())))
+                        ActiveViewer.builder().ipAddress("legacy").visitDateTime(jvmNow.minusMinutes(1)).build())))
                 .viewerSessions(new ArrayList<>(List.of(
-                        ViewerSession.builder().ip("p").firstSeen(tzNow.minusMinutes(20)).lastSeen(tzNow.minusMinutes(10)).build())))
+                        // Dwell session (10 min, today). Shares vid1's identity so it
+                        // can't move the live count whatever time the test runs.
+                        ViewerSession.builder().viewerId("vid1").ip("p")
+                                .firstSeen(tzNow.minusMinutes(20)).lastSeen(tzNow.minusMinutes(10)).build(),
+                        // Live sessions: no firstSeen so they stay out of the dwell median.
+                        ViewerSession.builder().ip("a").lastSeen(zoneNow.minusMinutes(1)).build(),
+                        ViewerSession.builder().ip("a").lastSeen(zoneNow.minusMinutes(2)).build(),
+                        ViewerSession.builder().viewerId("vid1").ip("b").lastSeen(zoneNow.minusMinutes(3)).build(),
+                        ViewerSession.builder().ip("stale").lastSeen(zoneNow.minusMinutes(30)).build())))
                 .lastFppHeartbeat(jvmNow.minusMinutes(2))
                 .heartbeatGaps(new ArrayList<>(List.of(
                         HeartbeatGap.builder().startedAt(jvmNow.minusHours(2)).endedAt(jvmNow.minusHours(1)).build())))
@@ -672,7 +681,8 @@ class DashboardServiceTest {
         assertThat(r.getCurrentRequests()).isEqualTo(1);
         assertThat(r.getCurrentVotes()).isEqualTo(8);
         assertThat(r.getPlayingNow()).isEqualTo("Now Seq");
-        // a + vid1 == 2 unique live identities, stale viewer excluded
+        // a + vid1 == 2 unique live identities from viewerSessions; stale and
+        // legacy activeViewers excluded
         assertThat(r.getCurrentViewers()).isEqualTo(2);
         // Tonight session was 10 minutes
         assertThat(r.getMedianDwellSecondsTonight()).isEqualTo(10 * 60L);
@@ -684,6 +694,25 @@ class DashboardServiceTest {
         assertThat(r.getVersionChanges()).hasSize(2);
         assertThat(r.getVersionChanges().get(0).getPluginVersion()).isEqualTo("1.0");
         assertThat(r.getVersionChanges().get(1).getPluginVersion()).isEqualTo("0.9");
+    }
+
+    @Test
+    void countLiveViewers_windowAndIdentityRules() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 19, 19, 0);
+        List<ViewerSession> sessions = List.of(
+                ViewerSession.builder().ip("a").lastSeen(now.minusMinutes(5)).build(),       // edge: in
+                ViewerSession.builder().ip("a").lastSeen(now).build(),                       // dup ip
+                ViewerSession.builder().viewerId("v").ip("x").lastSeen(now).build(),
+                ViewerSession.builder().viewerId("v").ip("y").lastSeen(now).build(),         // dup vid
+                ViewerSession.builder().ip("skew").lastSeen(now.plusMinutes(2)).build(),     // edge: in
+                ViewerSession.builder().ip("old").lastSeen(now.minusMinutes(6)).build(),     // stale
+                // Server-UTC stamp from a vote at a show west of UTC: hours ahead of local now
+                ViewerSession.builder().ip("utc").lastSeen(now.plusHours(5)).build(),
+                ViewerSession.builder().ip("nolast").build(),
+                ViewerSession.builder().lastSeen(now).build());                              // no identity
+
+        assertThat(DashboardService.countLiveViewers(sessions, now)).isEqualTo(3);
+        assertThat(DashboardService.countLiveViewers(List.of(), now)).isZero();
     }
 
     @Test
