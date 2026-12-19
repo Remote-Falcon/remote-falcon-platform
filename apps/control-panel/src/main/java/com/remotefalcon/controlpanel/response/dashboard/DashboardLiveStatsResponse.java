@@ -13,8 +13,8 @@ public class DashboardLiveStatsResponse {
     private String playingNow;
     private String playingNext;
     // V22 — feeds the floating "Right now" panel on the Analytics tab.
-    // currentViewers = active viewers in the last 5 minutes (matches the
-    // ActiveViewer 5-min freshness convention used in the viewer service).
+    // currentViewers = unique viewers whose viewer session was touched (page
+    // load, vote or request) in the last 5 minutes, from viewerSessions.
     // medianDwellSecondsTonight = median of completed sessions started today
     // in the user's timezone. Returns null when there's no session data
     // yet — the frontend renders a soft "—" instead of "0 min".
