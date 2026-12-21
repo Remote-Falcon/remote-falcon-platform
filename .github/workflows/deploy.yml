@@ -394,7 +394,7 @@ jobs:
           tags: ${{ steps.cfg.outputs.image }}
           cache-from: ${{ steps.cfg.outputs.cache_from }}
           cache-to: ${{ steps.cfg.outputs.cache_to }}
-          # POSTHOG_CLI_API_KEY is the same Personal API Key already used by
+          # HOG_PERSONAL_API_KEY is the same Personal API Key already used by
           # the daily digest CronJob + the post-deploy error-rate check.
           # Scopes needed: error_tracking:write (plus the existing
           # query:read, insight:*, dashboard:*).
@@ -405,7 +405,7 @@ jobs:
             VIEWER_API=https://remotefalcon.com/remote-falcon-viewer
             PROTOMAPS_API_KEY=${{ secrets.PROTOMAPS_API_KEY }}
             PUBLIC_POSTHOG_KEY=${{ secrets.PUBLIC_POSTHOG_KEY }}
-            POSTHOG_CLI_API_KEY=${{ secrets.POSTHOG_API_KEY }}
+            HOG_PERSONAL_API_KEY=${{ secrets.POSTHOG_API_KEY }}
             HOSTNAME_PARTS=2
             SWAP_CP=false
             VIEWER_PAGE_SUBDOMAIN=
