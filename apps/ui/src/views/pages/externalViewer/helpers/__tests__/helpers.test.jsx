@@ -48,15 +48,15 @@ describe('processingInstructions', () => {
 
   // Counts include the #162 {VOTES_REMAINING} node, the PRD-019
   // {RETRY_LOCATION} + {location-permission-dynamic-container} pair and the
-  // #218/#202 {LEADING_VOTE}, {LEADING_VOTE_COUNT}, {VOTING_RESULTS} trio, all
-  // of which are present in every branch.
-  it('returns 22 entries (every dynamic node blanked) when viewerControlEnabled is false', () => {
+  // #218/#202 {LEADING_VOTE}, {LEADING_VOTE_COUNT}, {VOTING_RESULTS} trio,
+  // plus {NEXT_SCHEDULED_PLAYLIST} in every branch.
+  it('returns 23 entries (every dynamic node blanked) when viewerControlEnabled is false', () => {
     const result = processingInstructions(pnd, false);
-    expect(result).toHaveLength(22);
+    expect(result).toHaveLength(23);
     allEntriesShaped(result);
   });
 
-  it('returns 20 entries in JUKEBOX mode with GEO location', () => {
+  it('returns 21 entries in JUKEBOX mode with GEO location', () => {
     const result = processingInstructions(
       pnd,
       true,
@@ -70,11 +70,11 @@ describe('processingInstructions', () => {
       'CODE',
       'timer'
     );
-    expect(result).toHaveLength(20);
+    expect(result).toHaveLength(21);
     allEntriesShaped(result);
   });
 
-  it('returns 20 entries in JUKEBOX mode when location check is CODE (locationCode blanked)', () => {
+  it('returns 21 entries in JUKEBOX mode when location check is CODE (locationCode blanked)', () => {
     const result = processingInstructions(
       pnd,
       true,
@@ -88,11 +88,11 @@ describe('processingInstructions', () => {
       'CODE',
       'timer'
     );
-    expect(result).toHaveLength(20);
+    expect(result).toHaveLength(21);
     allEntriesShaped(result);
   });
 
-  it('returns 21 entries in VOTING mode with GEO location', () => {
+  it('returns 22 entries in VOTING mode with GEO location', () => {
     const result = processingInstructions(
       pnd,
       true,
@@ -107,11 +107,11 @@ describe('processingInstructions', () => {
       'timer',
       '2 of 5 votes left this show'
     );
-    expect(result).toHaveLength(21);
+    expect(result).toHaveLength(22);
     allEntriesShaped(result);
   });
 
-  it('returns 21 entries in VOTING mode when location check is CODE', () => {
+  it('returns 22 entries in VOTING mode when location check is CODE', () => {
     const result = processingInstructions(
       pnd,
       true,
@@ -125,7 +125,7 @@ describe('processingInstructions', () => {
       'CODE',
       'timer'
     );
-    expect(result).toHaveLength(21);
+    expect(result).toHaveLength(22);
     allEntriesShaped(result);
   });
 });

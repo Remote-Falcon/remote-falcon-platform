@@ -590,6 +590,9 @@ const ExternalViewerPage = () => {
 
     let playingNow = <>{show?.playingNow}</>;
     let playingNext = <>{show?.playingNext}</>;
+    // The schedule can differ from Up Next even on a viewer's first poll.
+    const scheduledName = show?.playingNextFromSchedule?.trim();
+    let nextScheduled = scheduledName;
     let buildJukeboxQueue = false;
 
     // #73 — a sequence the viewer can't currently request/vote on (on the
@@ -833,6 +836,13 @@ const ExternalViewerPage = () => {
       if (show?.playingNextSequence != null) {
         playingNext = playingSequenceElement(viewerControlMode, show?.playingNextSequence);
       }
+      if (scheduledName && parsedViewerPage?.includes('{NEXT_SCHEDULED_PLAYLIST}')) {
+        const name = scheduledName.toLowerCase();
+        const scheduled = show.sequences.find((sequence) => sequence?.visible && sequence.name?.toLowerCase() === name);
+        if (scheduled?.displayName) {
+          nextScheduled = playingSequenceElement(viewerControlMode, scheduled);
+        }
+      }
     }
     if (buildJukeboxQueue) {
       // show.requests is already filtered server-side to only the items
@@ -912,7 +922,8 @@ const ExternalViewerPage = () => {
         leadingVoteCount: leadingVoteCountElement(voteStandings),
         votingResults: votingResultsElement(voteStandings)
       },
-      jukeboxRequestsAllElement
+      jukeboxRequestsAllElement,
+      nextScheduled
     );
 
     const reactHtml = htmlToReactParser.parseWithInstructions(parsedViewerPage, isValidNode, instructions);
@@ -922,6 +933,7 @@ const ExternalViewerPage = () => {
     addSequenceToQueue,
     show?.requests,
     show?.playingNext,
+    show?.playingNextFromSchedule,
     show?.playingNow,
     show?.preferences?.locationCheckMethod,
     show?.preferences?.jukeboxDepth,

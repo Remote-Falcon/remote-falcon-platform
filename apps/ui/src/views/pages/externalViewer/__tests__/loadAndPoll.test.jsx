@@ -90,6 +90,48 @@ describe('viewer page load/poll loop', () => {
     window.sessionStorage.clear();
   });
 
+  it('keeps the FPP schedule independent of a queued song on first load and later polls', async () => {
+    const show = {
+      ...SHOW,
+      preferences: { ...SHOW.preferences, viewerControlEnabled: true },
+      playingNext: 'Requested song',
+      sequences: [
+        { name: 'Winter', displayName: 'Winter Lights', artist: 'Choir', index: 3, visible: true, imageUrl: 'https://example.org/winter.jpg' }
+      ]
+    };
+    let scheduled = 'winter';
+    getShowImpl = () => ok({ getShow: { ...show, playingNextFromSchedule: scheduled } });
+    activePageImpl = () =>
+      ok({ getActiveViewerPage: '<div><div id="next">{NEXT_PLAYLIST}</div><div id="scheduled">{NEXT_SCHEDULED_PLAYLIST}</div></div>' });
+    const { container, unmount } = await renderPage();
+    const slot = () => container.querySelector('#scheduled');
+
+    await waitFor(() => expect(slot()).toHaveTextContent('Winter Lights'));
+    expect(slot().querySelector('img')).toHaveAttribute('alt', 'Winter');
+    expect(slot().querySelector('.jukebox-list-artist-3')).toHaveTextContent('Choir');
+    expect(container.querySelector('#next')).toHaveTextContent('Requested song');
+
+    scheduled = 'Only on the FPP playlist';
+    await waitFor(() => expect(slot()).toHaveTextContent(scheduled));
+    scheduled = null;
+    await waitFor(() => expect(slot()).toBeEmptyDOMElement());
+    expect(container.querySelector('#next')).toHaveTextContent('Requested song');
+    unmount();
+  });
+
+  it.each([true, false])('renders the scheduled slot in voting mode with viewer control enabled = %s', async (enabled) => {
+    const show = {
+      ...SHOW,
+      preferences: { ...SHOW.preferences, viewerControlMode: 'VOTING', viewerControlEnabled: enabled },
+      playingNextFromSchedule: 'Winter Lights'
+    };
+    getShowImpl = () => ok({ getShow: show });
+    activePageImpl = () => ok({ getActiveViewerPage: '<div id="scheduled">{NEXT_SCHEDULED_PLAYLIST}</div>' });
+    const { container, unmount } = await renderPage();
+    await waitFor(() => expect(container.querySelector('#scheduled')?.textContent).toBe(enabled ? 'Winter Lights' : ''));
+    unmount();
+  });
+
   it('retries a failed first load instead of stranding the page, and shows reconnecting meanwhile', async () => {
     let attempts = 0;
     getShowImpl = () => {

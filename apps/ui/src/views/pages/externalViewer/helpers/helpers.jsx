@@ -100,10 +100,10 @@ const nowPlayingTimerNode = (value) => ({
   }
 });
 
-const nextSequenceNode = (value) => ({
+const nextSequenceNode = (value, token = '{NEXT_PLAYLIST}') => ({
   replaceChildren: true,
   shouldProcessNode(node) {
-    return node && node.children && node.children[0] && node.children[0].data && node.children[0].data.trim() === '{NEXT_PLAYLIST}';
+    return node && node.children && node.children[0] && node.children[0].data && node.children[0].data.trim() === token;
   },
   processNode() {
     return value;
@@ -308,8 +308,10 @@ export const processingInstructions = (
   retryLocation,
   retryLocationInline,
   voteStandingsSlots = {},
-  jukeboxRequestsAll = null
+  jukeboxRequestsAll = null,
+  nextScheduledSequence = null
 ) => {
+  const scheduledNode = nextSequenceNode(<>{viewerControlEnabled ? nextScheduledSequence : null}</>, '{NEXT_SCHEDULED_PLAYLIST}');
   const blankVoteStandings = [leadingVoteNode(<></>), leadingVoteCountNode(<></>), votingResultsNode(<></>)];
   let processedNodes = [];
   if (!viewerControlEnabled) {
@@ -321,6 +323,7 @@ export const processingInstructions = (
       nowPlayingNode(<></>),
       nowPlayingTimerNode(<></>),
       nextSequenceNode(<></>),
+      scheduledNode,
       queueSizeNode(<></>),
       jukeboxQueueNode(<></>),
       jukeboxQueueAllNode(<></>),
@@ -343,6 +346,7 @@ export const processingInstructions = (
       nowPlayingNode(<>{nowPlaying}</>),
       nowPlayingTimerNode(<>{nowPlayingTimer}</>),
       nextSequenceNode(<>{nextSequence}</>),
+      scheduledNode,
       queueSizeNode(<>{queueDepth}</>),
       jukeboxQueueNode(<>{jukeboxRequests}</>),
       jukeboxQueueAllNode(<>{jukeboxRequestsAll}</>),
@@ -368,6 +372,7 @@ export const processingInstructions = (
       nowPlayingNode(<>{nowPlaying}</>),
       nowPlayingTimerNode(<>{nowPlayingTimer}</>),
       nextSequenceNode(<>{nextSequence}</>),
+      scheduledNode,
       queueSizeNode(<></>),
       jukeboxQueueNode(<></>),
       jukeboxQueueAllNode(<></>),
