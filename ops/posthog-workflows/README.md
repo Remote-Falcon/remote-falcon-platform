@@ -5,7 +5,7 @@ Copies messaging-library email templates into a workflow's email nodes.
 ## Why this exists
 
 A PostHog workflow email node stores its `subject` / `html` / `text`
-**inline**. It does not reference the messaging-template library at
+and its visual-editor `design` **inline**. It does not reference the messaging-template library at
 runtime — the editor's "load template" button is a one-time copy. So
 editing `Onboarding — 4. Go live` in the library changes **nothing**
 about what the drip sends until the content is copied into the node
@@ -29,6 +29,17 @@ a hint pointing at the key settings page if it gets a 403.
 It is idempotent — re-running with nothing changed prints `NOOP` for every
 node and issues no write.
 
+After `--apply` it reads the flow back and reports each written node:
+
+- `LIVE`: the live node holds what was sent.
+- `DRAFT`: the flow is active and the change was staged as a draft. It
+  reaches no one until the draft is published. Test-send it first.
+- `MISMATCH`: the stored node does not hold what was sent (for example,
+  PostHog re-rendered `html` from the design). The script exits non-zero.
+
+Tests: `python3 -m unittest ops/posthog-workflows/test_wire_drip_templates.py`
+(needs PyYAML; the `apply.sh` venv has it).
+
 ## When to run it
 
 - After editing any `Onboarding — N` template in the library.
@@ -51,8 +62,12 @@ prevent.
 
 ## What it deliberately does not touch
 
-`subject`, `html`, and `text` are owned by the template, and `from.integrationId`
-is enforced from `drip.yml`. The node's `to` / `replyTo` /
+`subject`, `html`, `text` and `design` are owned by the template. The design
+is copied with the html: a node with new html and an old design reverts to
+the old email the next time someone saves it in the visual editor, because
+the editor re-renders html from the design. A template with no design
+(raw html authored over the API) leaves the node's design alone.
+`from.integrationId` is enforced from `drip.yml`. The node's `to` / `replyTo` /
 `message_category_type` are delivery config that belongs to the workflow,
 not the template, and are left alone.
 

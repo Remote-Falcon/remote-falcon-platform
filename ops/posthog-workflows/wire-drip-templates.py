@@ -2,11 +2,21 @@
 """Copy messaging-library email templates into a workflow's email nodes.
 
 PostHog workflow (hog_flow) email nodes carry their subject/html/text
-INLINE inside config.inputs.email.value. The library template is not a
-live reference — the editor's "load template" is a one-time copy. So a
-template edit does nothing to what the drip sends until it is copied in
-again. This script is that copy, driven by drip.yml, so it is
-reproducible and reviewable instead of six manual editor steps.
+and the visual-editor design INLINE inside config.inputs.email.value.
+The library template is not a live reference — the editor's "load
+template" is a one-time copy. So a template edit does nothing to what
+the drip sends until it is copied in again. This script is that copy,
+driven by drip.yml, so it is reproducible and reviewable instead of six
+manual editor steps.
+
+The design is copied with the html. A node whose html is new but whose
+design is old looks right until someone opens it in the visual editor
+and saves: the editor re-renders html from the old design and silently
+reverts the template edit.
+
+After --apply the flow is read back and each written node is reported
+as LIVE, DRAFT (an active flow staged the change; publish it in the UI)
+or MISMATCH (the stored node does not hold what was sent).
 
 Idempotent: re-running with no template changes reports NOOP for every
 node and issues no write.
@@ -39,8 +49,9 @@ DRIP_FILE = HERE / "drip.yml"
 
 # The email-node fields this script owns. Recipient (to), reply-to, and
 # message_category_type are deliberately left alone — those are workflow
-# delivery config, not template content.
-CONTENT_FIELDS = ("subject", "html", "text")
+# delivery config, not template content. `design` travels with `html`
+# so the two never disagree (see the module docstring).
+CONTENT_FIELDS = ("subject", "html", "text", "design")
 
 
 def _request(method: str, url: str, token: str, body: dict | None = None) -> Any:
@@ -91,17 +102,60 @@ def patch_flow_actions(
     return _request("PATCH", url, token, {"actions": actions})
 
 
-def template_content(tpl: dict) -> dict[str, str]:
-    """Pull the sendable fields out of a messaging template."""
+REQUIRED_FIELDS = ("subject", "html", "text")
+
+
+def template_content(tpl: dict) -> dict[str, Any]:
+    """Pull the sendable fields (and design, if it has one) out of a template.
+
+    subject/html/text are required: a node with an empty body would send
+    blank email. design is copied when present; a template authored as raw
+    html over the API has none, and its node keeps whatever design it had.
+    """
     email = (tpl.get("content") or {}).get("email") or {}
-    missing = [f for f in CONTENT_FIELDS if not email.get(f)]
+    missing = [f for f in REQUIRED_FIELDS if not email.get(f)]
     if missing:
         sys.exit(
             f"ERROR: template {tpl.get('id')} ({tpl.get('name')!r}) is missing "
             f"{', '.join(missing)}. Fix the template before wiring it — a node "
             "with an empty body would send blank email."
         )
-    return {f: email[f] for f in CONTENT_FIELDS}
+    return {f: email[f] for f in CONTENT_FIELDS if email.get(f)}
+
+
+def content_diff(value: dict, wanted: dict) -> list[str]:
+    """The owned fields where a node's email value differs from the template."""
+    return [f for f in CONTENT_FIELDS if f in wanted and value.get(f) != wanted[f]]
+
+
+def _email_value(actions: list[dict], action_id: str) -> dict:
+    for action in actions or []:
+        if action.get("id") == action_id:
+            return ((action.get("config") or {}).get("inputs") or {}).get(
+                "email", {}
+            ).get("value") or {}
+    return {}
+
+
+def write_status(flow: dict, written: dict[str, dict]) -> dict[str, tuple[str, list[str]]]:
+    """Where each written node's content landed, read back from the flow.
+
+    Returns action_id -> (status, differing fields). LIVE: the live node
+    holds what was sent. DRAFT: only the staged draft does, so the change
+    reaches no one until it is published. MISMATCH: neither does; the
+    fields are those that differ on the live node.
+    """
+    draft_actions = (flow.get("draft") or {}).get("actions")
+    result = {}
+    for action_id, wanted in written.items():
+        live_diff = content_diff(_email_value(flow.get("actions"), action_id), wanted)
+        if not live_diff:
+            result[action_id] = ("LIVE", [])
+        elif draft_actions and not content_diff(_email_value(draft_actions, action_id), wanted):
+            result[action_id] = ("DRAFT", [])
+        else:
+            result[action_id] = ("MISMATCH", live_diff)
+    return result
 
 
 def node_placeholder_warning(value: dict) -> str | None:
@@ -129,8 +183,8 @@ def wire_flow(
     if flow.get("status") == "active":
         print(
             "NOTE: flow is ACTIVE — this PATCH changes what live enrollments "
-            "receive. Publish semantics differ for active flows; verify in the "
-            "UI after applying."
+            "receive, or stages a draft that reaches no one until it is "
+            "published. The read-back after --apply says which."
         )
     print()
 
@@ -138,6 +192,7 @@ def wire_flow(
     by_id = {a["id"]: a for a in actions}
 
     changed = 0
+    written: dict[str, dict] = {}
     for node in flow_cfg["nodes"]:
         action_id = node["action_id"]
         template_id = node["template_id"]
@@ -158,7 +213,7 @@ def wire_flow(
         value = action["config"]["inputs"]["email"]["value"]
         wanted = template_content(get_template(host, project_id, token, template_id))
 
-        diff = [f for f in CONTENT_FIELDS if value.get(f) != wanted[f]]
+        diff = content_diff(value, wanted)
 
         # A node authored over the API carries a `from` with name/email but
         # no integrationId, and PostHog only validates that at send time —
@@ -191,6 +246,7 @@ def wire_flow(
         for fix in sender_fixes:
             print(f"         sender: {fix}")
         value.update(wanted)
+        written[action_id] = wanted
         changed += 1
 
     print()
@@ -202,8 +258,30 @@ def wire_flow(
         patch_flow_actions(host, project_id, token, flow_id, actions)
         print(f"APPLIED: {changed} node(s) updated on flow {flow_id}.")
         print(f"  {host}/project/{project_id}/workflows/{flow_id}/workflow")
+        mismatched = report_write_status(
+            get_flow(host, project_id, token, flow_id), written
+        )
+        print()
+        return changed, mismatched
     print()
-    return changed
+    return changed, 0
+
+
+def report_write_status(flow: dict, written: dict[str, dict]) -> int:
+    """Print where each written node landed; return how many did not."""
+    statuses = write_status(flow, written)
+    if not statuses:
+        return 0
+    print("Read back:")
+    for action_id, (status, fields) in statuses.items():
+        detail = f" (differs: {', '.join(fields)})" if fields else ""
+        print(f"  [{status}] {action_id}{detail}")
+    if any(s == "DRAFT" for s, _ in statuses.values()):
+        print(
+            "  DRAFT nodes reach no one until the workflow's draft is "
+            "published (test it first: test-run with use_draft)."
+        )
+    return sum(1 for s, _ in statuses.values() if s == "MISMATCH")
 
 
 def main() -> None:
@@ -249,10 +327,12 @@ def main() -> None:
         if not flows:
             sys.exit(f"ERROR: no flow {args.flow!r} in {args.drip_file}.")
 
-    total = sum(
+    results = [
         wire_flow(host, project_id, token, f, integration_id, sender, args.apply)
         for f in flows
-    )
+    ]
+    total = sum(changed for changed, _ in results)
+    mismatched = sum(m for _, m in results)
 
     if not total:
         print("Nothing to do — every node already matches its template.")
@@ -261,6 +341,11 @@ def main() -> None:
     else:
         print(f"APPLIED: {total} node(s) updated.")
         print("Next: verify in the editor, then run a test send before enabling.")
+    if mismatched:
+        sys.exit(
+            f"ERROR: {mismatched} node(s) do not hold what was sent. PostHog may "
+            "have re-rendered html from the design, or rejected part of the write."
+        )
 
 
 if __name__ == "__main__":
