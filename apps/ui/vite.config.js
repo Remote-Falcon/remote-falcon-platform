@@ -18,7 +18,7 @@ export default defineConfig({
   },
   build: {
     // Generate source maps so PostHog Error Tracking can symbolicate
-    // stack traces. The Dockerfile runs `posthog-cli sourcemap upload`
+    // stack traces. The Dockerfile runs `hog error-tracking upload`
     // post-build, then deletes the .map files before the runtime image
     // is assembled so they never ship publicly.
     sourcemap: true
